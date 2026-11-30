@@ -1,0 +1,20 @@
+{
+  "name": "beacon-of-hope-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Beacon of Hope API — Express + MySQL backend for the mobile app and the admin studio.",
+  "main": "app.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "migrate": "node scripts/migrate.js",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "mysql2": "^3.11.0"
+  }
+}

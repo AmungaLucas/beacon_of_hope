@@ -1,0 +1,135 @@
+-- Beacon of Hope API schema (MySQL)
+CREATE TABLE IF NOT EXISTS users (
+  id VARCHAR(64) PRIMARY KEY,
+  name VARCHAR(80) NOT NULL,
+  email VARCHAR(254) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role VARCHAR(16) NOT NULL DEFAULT 'user',
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,
+  expires_at VARCHAR(40) NOT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  INDEX idx_session_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS devotionals (
+  id VARCHAR(64) PRIMARY KEY,
+  category VARCHAR(60) NOT NULL DEFAULT '',
+  book_id INT NOT NULL DEFAULT 19,
+  chapter INT NOT NULL DEFAULT 23,
+  verse_start INT NOT NULL DEFAULT 1,
+  verse_end INT NOT NULL DEFAULT 6,
+  minutes INT NOT NULL DEFAULT 5,
+  title_en VARCHAR(200) NOT NULL DEFAULT '',
+  subtitle_en VARCHAR(300) NOT NULL DEFAULT '',
+  reflection_en TEXT NULL,
+  application_en TEXT NULL,
+  prayer_en TEXT NULL,
+  question_en TEXT NULL,
+  title_sw VARCHAR(200) NOT NULL DEFAULT '',
+  subtitle_sw VARCHAR(300) NOT NULL DEFAULT '',
+  reflection_sw TEXT NULL,
+  application_sw TEXT NULL,
+  prayer_sw TEXT NULL,
+  question_sw TEXT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'draft',
+  publish_at VARCHAR(40) NULL,
+  created_by VARCHAR(64) NULL,
+  reviewed_by VARCHAR(64) NULL,
+  published_by VARCHAR(64) NULL,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  INDEX idx_devotional_status_pub (status, publish_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS inspirations (
+  id VARCHAR(64) PRIMARY KEY,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  title_sw VARCHAR(200) NOT NULL DEFAULT '',
+  description TEXT NULL,
+  description_sw TEXT NULL,
+  url VARCHAR(500) NOT NULL,
+  category VARCHAR(60) NOT NULL DEFAULT '',
+  status VARCHAR(16) NOT NULL DEFAULT 'draft',
+  publish_at VARCHAR(40) NULL,
+  created_by VARCHAR(64) NULL,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  INDEX idx_inspiration_status_pub (status, publish_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS notes (
+  user_id VARCHAR(64) NOT NULL,
+  id VARCHAR(80) NOT NULL,
+  revision INT NOT NULL DEFAULT 1,
+  title VARCHAR(200) NOT NULL DEFAULT '',
+  body MEDIUMTEXT NULL,
+  html MEDIUMTEXT NULL,
+  kind VARCHAR(16) NOT NULL DEFAULT 'reflection',
+  preacher VARCHAR(120) NOT NULL DEFAULT '',
+  church VARCHAR(120) NOT NULL DEFAULT '',
+  sermon_date VARCHAR(10) NOT NULL DEFAULT '',
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (user_id, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS donations (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NULL,
+  amount_cents INT NOT NULL,
+  currency CHAR(3) NOT NULL DEFAULT 'KES',
+  method VARCHAR(16) NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'pending',
+  reference VARCHAR(100) NULL,
+  idempotency_key VARCHAR(80) NULL,
+  client_token_hash CHAR(64) NULL,
+  receipt_token_hash CHAR(64) NULL,
+  provider VARCHAR(16) NULL,
+  provider_ref VARCHAR(200) NULL,
+  checkout_url VARCHAR(1000) NULL,
+  failure_reason VARCHAR(300) NULL,
+  ip VARCHAR(64) NULL,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  INDEX idx_donation_user (user_id),
+  INDEX idx_donation_idem (idempotency_key),
+  INDEX idx_donation_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_free_uses (
+  user_id VARCHAR(64) PRIMARY KEY,
+  used INT NOT NULL DEFAULT 0,
+  updated_at VARCHAR(40) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id VARCHAR(64) NOT NULL,
+  day CHAR(10) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS ai_entitlements (
+  user_id VARCHAR(64) PRIMARY KEY,
+  paid_until VARCHAR(40) NULL,
+  note VARCHAR(300) NULL,
+  updated_by VARCHAR(64) NULL,
+  updated_at VARCHAR(40) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id VARCHAR(64) PRIMARY KEY,
+  actor_id VARCHAR(64) NULL,
+  action VARCHAR(80) NOT NULL,
+  target VARCHAR(120) NULL,
+  details TEXT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  INDEX idx_audit_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

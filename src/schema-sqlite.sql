@@ -1,0 +1,134 @@
+-- Beacon of Hope API schema (SQLite, local development and tests)
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'user',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_session_user ON sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS devotionals (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL DEFAULT '',
+  book_id INTEGER NOT NULL DEFAULT 19,
+  chapter INTEGER NOT NULL DEFAULT 23,
+  verse_start INTEGER NOT NULL DEFAULT 1,
+  verse_end INTEGER NOT NULL DEFAULT 6,
+  minutes INTEGER NOT NULL DEFAULT 5,
+  title_en TEXT NOT NULL DEFAULT '',
+  subtitle_en TEXT NOT NULL DEFAULT '',
+  reflection_en TEXT,
+  application_en TEXT,
+  prayer_en TEXT,
+  question_en TEXT,
+  title_sw TEXT NOT NULL DEFAULT '',
+  subtitle_sw TEXT NOT NULL DEFAULT '',
+  reflection_sw TEXT,
+  application_sw TEXT,
+  prayer_sw TEXT,
+  question_sw TEXT,
+  status TEXT NOT NULL DEFAULT 'draft',
+  publish_at TEXT,
+  created_by TEXT,
+  reviewed_by TEXT,
+  published_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_devotional_status_pub ON devotionals (status, publish_at);
+
+CREATE TABLE IF NOT EXISTS inspirations (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  title_sw TEXT NOT NULL DEFAULT '',
+  description TEXT,
+  description_sw TEXT,
+  url TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  publish_at TEXT,
+  created_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_inspiration_status_pub ON inspirations (status, publish_at);
+
+CREATE TABLE IF NOT EXISTS notes (
+  user_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  title TEXT NOT NULL DEFAULT '',
+  body TEXT,
+  html TEXT,
+  kind TEXT NOT NULL DEFAULT 'reflection',
+  preacher TEXT NOT NULL DEFAULT '',
+  church TEXT NOT NULL DEFAULT '',
+  sermon_date TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS donations (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'KES',
+  method TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  reference TEXT,
+  idempotency_key TEXT,
+  client_token_hash TEXT,
+  receipt_token_hash TEXT,
+  provider TEXT,
+  provider_ref TEXT,
+  checkout_url TEXT,
+  failure_reason TEXT,
+  ip TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_donation_user ON donations (user_id);
+CREATE INDEX IF NOT EXISTS idx_donation_idem ON donations (idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_donation_status ON donations (status);
+
+CREATE TABLE IF NOT EXISTS ai_free_uses (
+  user_id TEXT PRIMARY KEY,
+  used INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ai_usage (
+  user_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS ai_entitlements (
+  user_id TEXT PRIMARY KEY,
+  paid_until TEXT,
+  note TEXT,
+  updated_by TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT,
+  action TEXT NOT NULL,
+  target TEXT,
+  details TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_log (created_at);
