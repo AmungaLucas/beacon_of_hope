@@ -145,3 +145,14 @@ CREATE TABLE IF NOT EXISTS whatsapp_queue (
   created_at TEXT NOT NULL,
   sent_at TEXT
 );
+
+CREATE TABLE IF NOT EXISTS whatsapp_groups (
+  id TEXT PRIMARY KEY,
+  jid TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL DEFAULT '',
+  category TEXT NOT NULL DEFAULT '',
+  send_time TEXT,
+  active INT NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

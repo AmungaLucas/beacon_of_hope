@@ -56,6 +56,11 @@
   .login p { color: var(--muted); font-size: 13px; }
   .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 6px 0; }
   .ok { color: var(--green); font-size: 13px; min-height: 16px; margin: 4px 0; }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(8,19,12,.3); border-top-color: #08130c; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .pw-row { position: relative; }
+  .pw-row input { padding-right: 48px; }
+  .pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--muted); padding: 8px; font-size: 16px; cursor: pointer; }
   .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
   .bar input, .bar select { width: auto; }
   .fieldpair { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 14px; margin-bottom: 14px; }
@@ -84,11 +89,18 @@
     <p>Ministry studio. Sign in with your Beacon of Hope account. Editors write and submit;
       administrators publish, schedule and manage people and finances.</p>
     <label class="f">Email</label>
-    <input id="email" type="email" autocomplete="username">
+    <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
+    <div class="err" id="emailErr"></div>
     <label class="f">Password</label>
-    <input id="password" type="password" autocomplete="current-password">
+    <div class="pw-row">
+      <input id="password" type="password" autocomplete="current-password" placeholder="Your Beacon of Hope password">
+      <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password">👁</button>
+    </div>
+    <div class="err" id="passwordErr"></div>
     <div class="err" id="loginErr"></div>
     <button id="loginBtn" class="primary" style="width:100%">Sign in</button>
+    <p style="margin-top:14px">Use the same email and password as the Beacon of Hope app.
+      Only <b>editor</b> and <b>administrator</b> accounts can open the studio.</p>
   </div>
 
   <div id="dash" style="display:none">
@@ -258,12 +270,27 @@
     <div id="sec-broadcasts" class="sec">
       <section>
         <div class="bar">
-          <h2 style="margin:0; flex:1">WhatsApp broadcasts</h2>
+          <h2 style="margin:0; flex:1">WhatsApp groups</h2>
+          <button class="mini" id="waGroupsReload">Reload</button>
+        </div>
+        <div class="hint">The Baileys bot lists every WhatsApp group it has joined here
+          (it syncs them once linked). <b>Active</b> groups receive publishes. A daily
+          time (Africa/Nairobi) turns the group into a scheduled morning devotion instead of
+          an instant post. Category filters which devotional fits that group (empty = all).</div>
+        <div class="scroll" style="margin-top:10px"><table id="waGroupsTable">
+          <thead><tr><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ok" id="waGroupsMsg"></div>
+      </section>
+      <section>
+        <div class="bar">
+          <h2 style="margin:0; flex:1">Broadcast queue</h2>
           <button class="mini" id="waFlush">Send queued now</button>
         </div>
         <div class="hint" id="waConfig"></div>
         <div class="scroll" style="margin-top:10px"><table id="waTable">
-          <thead><tr><th>When</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
+          <thead><tr><th>When</th><th>Kind</th><th>Group</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
           <tbody></tbody>
         </table></div>
         <div class="ok" id="waMsg"></div>
@@ -299,10 +326,22 @@ async function api(path, options) {
     ...(options || {}),
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
   });
-  if (res.status === 401) { showLogin('Please sign in again.'); throw new Error('auth'); }
+  // A 401 from the login attempt itself must reach the login handler with the
+  // server's own message; only session calls bounce back to the sign-in screen.
+  if (res.status === 401 && !path.startsWith('/auth/')) { showLogin('Please sign in again.'); throw new Error('auth'); }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
   return body;
+}
+
+/* ====== busy indicator ====== */
+async function withBusy(btn, label, fn) {
+  if (!btn || btn.disabled) return;
+  const original = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span class="spinner"></span>${label}`;
+  try { return await fn(); }
+  finally { btn.disabled = false; btn.innerHTML = original; }
 }
 
 /* ====== login / shell ====== */
@@ -432,24 +471,30 @@ async function devGenerate() {
 }
 async function devSave() {
   $('devErr').textContent = '';
-  try {
-    const payload = devFormPayload();
-    if (devEditingId) await api('/studio/devotionals/' + devEditingId, { method: 'PUT', body: JSON.stringify(payload) });
-    else { const created = await api('/studio/devotionals', { method: 'POST', body: JSON.stringify(payload) }); devEditingId = created.id; devRow = created; }
-    $('devMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
-    await loadDevotions();
-  } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+  await withBusy($('devSave'), 'Saving…', async () => {
+    try {
+      const payload = devFormPayload();
+      if (devEditingId) await api('/studio/devotionals/' + devEditingId, { method: 'PUT', body: JSON.stringify(payload) });
+      else { const created = await api('/studio/devotionals', { method: 'POST', body: JSON.stringify(payload) }); devEditingId = created.id; devRow = created; }
+      $('devMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
+      await loadDevotions();
+    } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+  });
 }
 async function devAction(kind) {
   if (!devEditingId) { $('devErr').textContent = 'Save the draft first.'; return; }
   $('devErr').textContent = '';
-  try {
-    if (kind === 'submit') await api(`/studio/devotionals/${devEditingId}/submit`, { method: 'POST', body: '{}' });
-    if (kind === 'publish') await api(`/studio/devotionals/${devEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('devPublishAt').value).toISOString() }) });
-    if (kind === 'unpublish') await api(`/studio/devotionals/${devEditingId}/unpublish`, { method: 'POST', body: '{}' });
-    $('devMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
-    await loadDevotions();
-  } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+  const buttons = { submit: $('devSubmit'), publish: $('devPublish'), unpublish: $('devUnpublish') };
+  const labels = { submit: 'Submitting…', publish: 'Publishing…', unpublish: 'Unpublishing…' };
+  await withBusy(buttons[kind], labels[kind], async () => {
+    try {
+      if (kind === 'submit') await api(`/studio/devotionals/${devEditingId}/submit`, { method: 'POST', body: '{}' });
+      if (kind === 'publish') await api(`/studio/devotionals/${devEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('devPublishAt').value).toISOString() }) });
+      if (kind === 'unpublish') await api(`/studio/devotionals/${devEditingId}/unpublish`, { method: 'POST', body: '{}' });
+      $('devMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
+      await loadDevotions();
+    } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+  });
 }
 
 /* ====== inspirations ====== */
@@ -483,25 +528,31 @@ async function insSave() {
   const payload = { title: $('ins_title').value, titleSw: $('ins_titleSw').value,
     description: $('ins_description').value, descriptionSw: $('ins_descriptionSw').value,
     url: $('ins_url').value.trim(), category: $('ins_category').value };
-  try {
-    if (insEditingId) await api('/studio/inspirations/' + insEditingId, { method: 'PUT', body: JSON.stringify(payload) });
-    else { const created = await api('/studio/inspirations', { method: 'POST', body: JSON.stringify(payload) }); insEditingId = created.id; }
-    $('insMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
-    await loadInspirations();
-  } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+  await withBusy($('insSave'), 'Saving…', async () => {
+    try {
+      if (insEditingId) await api('/studio/inspirations/' + insEditingId, { method: 'PUT', body: JSON.stringify(payload) });
+      else { const created = await api('/studio/inspirations', { method: 'POST', body: JSON.stringify(payload) }); insEditingId = created.id; }
+      $('insMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
+      await loadInspirations();
+    } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+  });
 }
 async function insAction(kind) {
   if (!insEditingId) { $('insErr').textContent = 'Save the draft first.'; return; }
   $('insErr').textContent = '';
-  try {
-    if (kind === 'submit') await api(`/studio/inspirations/${insEditingId}/submit`, { method: 'POST', body: '{}' });
-    if (kind === 'publish') await api(`/studio/inspirations/${insEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('insPublishAt').value).toISOString() }) });
-    if (kind === 'unpublish') await api(`/studio/inspirations/${insEditingId}/unpublish`, { method: 'POST', body: '{}' });
-    if (kind === 'delete') await api('/studio/inspirations/' + insEditingId, { method: 'DELETE' });
-    $('insMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
-    if (kind === 'delete') { $('insEditor').style.display = 'none'; insEditingId = null; }
-    await loadInspirations();
-  } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+  const buttons = { submit: $('insSubmit'), publish: $('insPublish'), unpublish: $('insUnpublish'), delete: $('insDelete') };
+  const labels = { submit: 'Submitting…', publish: 'Publishing…', unpublish: 'Unpublishing…', delete: 'Deleting…' };
+  await withBusy(buttons[kind], labels[kind], async () => {
+    try {
+      if (kind === 'submit') await api(`/studio/inspirations/${insEditingId}/submit`, { method: 'POST', body: '{}' });
+      if (kind === 'publish') await api(`/studio/inspirations/${insEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('insPublishAt').value).toISOString() }) });
+      if (kind === 'unpublish') await api(`/studio/inspirations/${insEditingId}/unpublish`, { method: 'POST', body: '{}' });
+      if (kind === 'delete') await api('/studio/inspirations/' + insEditingId, { method: 'DELETE' });
+      $('insMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
+      if (kind === 'delete') { $('insEditor').style.display = 'none'; insEditingId = null; }
+      await loadInspirations();
+    } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+  });
 }
 
 /* ====== people ====== */
@@ -589,16 +640,48 @@ async function revokeAi(email) {
 }
 
 /* ====== whatsapp ====== */
+async function loadWhatsappGroups() {
+  try {
+    const data = await api('/studio/whatsapp/groups');
+    $('waGroupsTable').querySelector('tbody').innerHTML = data.items.map((g) =>
+      `<tr>
+        <td>${esc(g.name || g.jid)}<div class="reason" style="overflow-wrap:anywhere">${esc(g.jid)}</div></td>
+        <td><input value="${esc(g.category || '')}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
+        <td><input type="time" value="${esc(g.sendTime || '')}" data-watime="${g.id}" style="max-width:110px"></td>
+        <td><input type="checkbox" data-waactive="${g.id}" ${g.active ? 'checked' : ''}></td>
+        <td><button class="mini primary" data-wasave="${g.id}">Save</button></td>
+      </tr>`).join('')
+      || '<tr><td colspan="5" class="muted">No groups yet — link the bot (see the WhatsApp notes) and it will sync the groups it joins.</td></tr>';
+    window.__waGroups = data.items;
+  } catch (e) { if (e.message !== 'auth') $('waGroupsMsg').textContent = '⚠ ' + e.message; }
+}
+async function saveWhatsappGroup(id) {
+  const group = (window.__waGroups || []).find((g) => g.id === id);
+  if (!group) return;
+  const payload = {
+    name: group.name,
+    category: document.querySelector(`[data-wacat="${id}"]`)?.value?.trim() ?? group.category,
+    sendTime: document.querySelector(`[data-watime="${id}"]`)?.value || null,
+    active: Boolean(document.querySelector(`[data-waactive="${id}"]`)?.checked),
+  };
+  await withBusy(document.querySelector(`[data-wasave="${id}"]`), 'Saving…', async () => {
+    try {
+      await api('/studio/whatsapp/groups/' + id, { method: 'PUT', body: JSON.stringify(payload) });
+      $('waGroupsMsg').textContent = 'Group saved ' + new Date().toLocaleTimeString();
+      await loadWhatsappGroups();
+    } catch (e) { if (e.message !== 'auth') $('waGroupsMsg').textContent = '⚠ ' + e.message; }
+  });
+}
 async function loadWhatsapp() {
   try {
-    const data = await api('/studio/whatsapp');
+    const [data] = await Promise.all([api('/studio/whatsapp'), loadWhatsappGroups()]);
     $('waConfig').innerHTML = data.configured
-      ? 'Gateway connected. New publishes are delivered to the group automatically (a retry runs every minute).'
-      : 'Gateway not set up yet — publishes are <b>queued but not sent</b>. Set <code>WHATSAPP_WEBHOOK_URL</code>, <code>WHATSAPP_API_TOKEN</code> and <code>WHATSAPP_GROUP_JID</code> in the server <code>.env</code> (see the deploy notes).';
+      ? 'Baileys bot linked. Publishes are delivered automatically (the bot also retries queued rows every minute).'
+      : 'Baileys bot not linked yet — publishes are <b>queued but not sent</b>. Scan the pairing QR once (WhatsApp → Linked devices); the bot then delivers everything. See the WhatsApp notes.';
     $('waTable').querySelector('tbody').innerHTML = data.items.map((r) =>
-      `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td><span class="chip ${r.status}">${r.status}</span></td>` +
-      `<td>${r.attempts}</td><td class="reason">${esc(r.error || '')}</td></tr>`).join('')
-      || '<tr><td colspan="5" class="muted">No broadcasts queued yet.</td></tr>';
+      `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.target || '—')}</td>` +
+      `<td><span class="chip ${r.status}">${r.status}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || '')}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="muted">No broadcasts queued yet.</td></tr>';
   } catch (e) { if (e.message !== 'auth') $('waMsg').textContent = '⚠ ' + e.message; }
 }
 async function waFlush() {
@@ -619,18 +702,45 @@ async function loadAudit() {
 }
 
 /* ====== events ====== */
-$('loginBtn').addEventListener('click', async () => {
-  $('loginErr').textContent = '';
-  try {
-    const data = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
-    if (!['admin', 'editor'].includes(data.user.role)) { $('loginErr').textContent = 'This account is not part of the editorial team.'; return; }
-    token = data.token; me = data.user;
-    localStorage.setItem('boh-studio-token', token);
-    localStorage.setItem('boh-studio-me', JSON.stringify(me));
-    showDash();
-  } catch (e) { $('loginErr').textContent = e.message === 'auth' ? '' : e.message; }
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+function loginFieldErrors(field) {
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  const emailErr = !email ? 'Enter your email address.' : (!EMAIL_RE.test(email) ? 'That email address does not look right.' : '');
+  const pwErr = !password ? 'Enter your password.' : (password.length < 8 ? 'Passwords are at least 8 characters.' : '');
+  if (field !== 'email') $('emailErr').textContent = emailErr;
+  if (field !== 'password') $('passwordErr').textContent = pwErr;
+  return !emailErr && !pwErr;
+}
+$('email').addEventListener('blur', () => { if ($('email').value.trim()) loginFieldErrors('email'); });
+$('pwToggle').addEventListener('click', () => {
+  const input = $('password');
+  const show = input.type === 'password';
+  input.type = show ? 'text' : 'password';
+  $('pwToggle').textContent = show ? '🙈' : '👁';
 });
-$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+async function doLogin() {
+  $('loginErr').textContent = '';
+  if (!loginFieldErrors()) return;
+  await withBusy($('loginBtn'), 'Signing in…', async () => {
+    try {
+      const data = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+      if (!['admin', 'editor'].includes(data.user.role)) {
+        $('loginErr').textContent = 'This account is not part of the editorial team.';
+        return;
+      }
+      token = data.token; me = data.user;
+      localStorage.setItem('boh-studio-token', token);
+      localStorage.setItem('boh-studio-me', JSON.stringify(me));
+      showDash();
+    } catch (e) {
+      $('loginErr').textContent = e.message === 'auth' ? '' : e.message;
+    }
+  });
+}
+$('loginBtn').addEventListener('click', doLogin);
+$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
+$('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 $('logoutBtn').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST', body: '{}' }); } catch {} showLogin(); });
 $('tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) activate(e.target.dataset.tab); });
 
@@ -677,6 +787,8 @@ $('donCsv').addEventListener('click', exportCsv);
 $('aiEntSave').addEventListener('click', grantAi);
 $('aiEntTable').addEventListener('click', (e) => { if (e.target?.dataset?.revoke) revokeAi(e.target.dataset.revoke); });
 $('waFlush').addEventListener('click', waFlush);
+$('waGroupsReload').addEventListener('click', loadWhatsappGroups);
+$('waGroupsTable').addEventListener('click', (e) => { if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave); });
 
 fillBooks();
 if (token && me) api('/auth/me').then((user) => { me = user; localStorage.setItem('boh-studio-me', JSON.stringify(me)); showDash(); }).catch(() => {});

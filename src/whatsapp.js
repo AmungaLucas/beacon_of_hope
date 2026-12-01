@@ -1,39 +1,64 @@
-// WhatsApp broadcast queue for editorial publishes.
-// Meta's Cloud API cannot post to normal WhatsApp groups (group APIs are
-// limited to Official Business Accounts and tiny groups), so delivery goes
-// through a pluggable gateway: anything that accepts a POST with the group id
-// and the message text. Two known-good recipes are documented in DEPLOY.md:
-//   - a hosted gateway such as Whapi/Green API (a ministry number is linked by
-//     QR code once, then REST calls post to the group), or
-//   - a small self-hosted Baileys bridge exposing the same POST contract.
-// With WHATSAPP_WEBHOOK_URL unset, publishes still record a queued row so the
-// dashboard can show exactly what WOULD go out, and nothing is sent.
+// WhatsApp broadcasts for editorial publishes — Nobuk-style, via a Baileys bot
+// (a linked ministry number that sits in the groups as a participant).
+// Meta's Cloud API cannot post to normal WhatsApp groups, so delivery is done
+// by the bot process (~/whatsapp-bot on the same box, under pm2): it polls the
+// whatsapp_queue table, sends with human-like pacing, and syncs the groups it
+// joins into whatsapp_groups. This module owns the queue, the fan-out to
+// active groups, and the admin endpoints the dashboard uses. The webhook
+// gateway below remains as an optional fallback for hosted services.
 import { Router } from 'express';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { exec, query } from './db.js';
 import { config } from './config.js';
-import { asyncHandler, nowIso, uuid } from './util.js';
+import { ApiError, asyncHandler, cleanText, nowIso, uuid } from './util.js';
 import { requireRole } from './auth.js';
 
 const MAX_ATTEMPTS = 10;
+const BOT_HEARTBEAT = path.join(process.cwd(), 'tmp', 'whatsapp-bot.json');
 
 export function whatsappConfigured() {
   return Boolean(config.whatsapp.webhookUrl && config.whatsapp.groupJid);
 }
 
-// Queue a broadcast. dedupeKey stops re-publishing the same item from
-// creating duplicates (e.g. publish → unpublish → publish again).
-export async function queueWhatsapp(kind, text, dedupeKey) {
-  const target = config.whatsapp.groupJid || '';
+// The bot writes a heartbeat file when its WhatsApp session is connected.
+export function botState() {
   try {
-    await exec(
-      `INSERT INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
-       VALUES (?, ?, ?, ?, 'queued', 0, NULL, ?, ?, NULL)`,
-      [uuid(), kind, target, text, dedupeKey ?? null, nowIso()],
-    );
-  } catch (error) {
-    // A duplicate dedupe key is fine; anything else is logged but never blocks
-    // the publish itself.
-    if (!String(error?.message || '').includes('UNIQUE') && error?.code !== 'ER_DUP_ENTRY') throw error;
+    const raw = JSON.parse(readFileSync(BOT_HEARTBEAT, 'utf8'));
+    const age = Date.now() - (raw.at || 0);
+    return { ...raw, fresh: age < 5 * 60 * 1000, ageMs: age };
+  } catch {
+    return { linked: false, fresh: false };
+  }
+}
+
+// Queue a broadcast for every active WhatsApp group. dedupeKey stops
+// re-publishing the same item from creating duplicates. Groups with a daily
+// time receive the devotion from the bot's morning scheduler instead of an
+// instant post (inspirations always post instantly — they are time-bound).
+export async function queueWhatsapp(kind, text, dedupeKey) {
+  let groups = [];
+  try {
+    groups = await query('SELECT jid, send_time FROM whatsapp_groups WHERE active = 1 ORDER BY name');
+  } catch {
+    groups = [];
+  }
+  const targets = groups.length
+    ? groups
+    : (config.whatsapp.groupJid ? [{ jid: config.whatsapp.groupJid, send_time: null }] : []);
+  for (const group of targets) {
+    if (kind === 'devotional' && group.send_time) continue; // scheduled, not instant
+    const key = `${dedupeKey ?? kind}:${group.jid}`;
+    try {
+      await exec(
+        `INSERT INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
+         VALUES (?, ?, ?, ?, 'queued', 0, NULL, ?, ?, NULL)`,
+        [uuid(), kind, group.jid, text, key, nowIso()],
+      );
+    } catch (error) {
+      // A duplicate dedupe key is fine; anything else must never block a publish.
+      if (!String(error?.message || '').includes('UNIQUE') && error?.code !== 'ER_DUP_ENTRY') throw error;
+    }
   }
 }
 
@@ -50,6 +75,8 @@ async function deliver(row) {
   if (!response.ok) throw new Error(`gateway ${response.status}`);
 }
 
+// Optional webhook-gateway flusher (hosted services). The Baileys bot does the
+// day-to-day delivery; this only runs when a webhook is explicitly configured.
 let flushing = false;
 export async function flushWhatsappQueue(limit = 5) {
   if (flushing || !whatsappConfigured()) return { sent: 0, tried: 0 };
@@ -86,19 +113,27 @@ export function startWhatsappFlush() {
   setInterval(() => void flushWhatsappQueue(), 60000);
 }
 
-// --- Broadcast texts (bilingual, WhatsApp-friendly) ---
+// --- Broadcast texts (Nobuk-style: bold title, short body, app footer) ---
+function appLink() {
+  const base = (config.appUrl || '').replace(/\/+$/, '');
+  return base ? `${base}/?ref=whatsapp` : '';
+}
+
 export function devotionalBroadcast(row) {
-  const ref = `${row.category ? row.category + ' · ' : ''}${row.title_en}`;
   return [
     '🌅 *Beacon of Hope — Daily Devotion*',
     '',
     `*${row.title_en}*`,
     row.subtitle_en ? `_${row.subtitle_en}_` : '',
     '',
-    (row.reflection_en ?? '').split(/\r?\n/).slice(0, 2).join(' ').slice(0, 220),
+    (row.reflection_en ?? '').split(/\r?\n/).slice(0, 3).join(' ').slice(0, 260),
     '',
-    `Read today's full devotion in the Beacon of Hope app. 🙏`,
+    `*Application:* ${(row.application_en ?? '').slice(0, 160)}`,
+    '',
+    `*Prayer:* ${(row.prayer_en ?? '').slice(0, 140)}`,
+    '',
     row.title_sw ? `— ${row.title_sw} —` : '',
+    appLink() ? `📖 Read the full devotion: ${appLink()}` : `📖 Read the full devotion in the Beacon of Hope app 🙏`,
   ]
     .filter((line) => line !== '')
     .join('\n');
@@ -113,23 +148,61 @@ export function inspirationBroadcast(row) {
     '',
     row.url,
     row.title_sw ? `— ${row.title_sw} —` : '',
+    appLink() ? `🙏 More in the app: ${appLink()}` : '',
   ]
     .filter((line) => line !== '')
     .join('\n');
 }
 
-// Small admin view of what is queued/sent — shown on the dashboard.
+// --- Admin endpoints for the dashboard ---
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 export const whatsappRouter = Router();
 whatsappRouter.use(requireRole('admin'));
+
 whatsappRouter.get(
   '/whatsapp',
   asyncHandler(async (_req, res) => {
     const rows = await query(
-      'SELECT id, kind, status, attempts, error, created_at, sent_at FROM whatsapp_queue ORDER BY created_at DESC LIMIT 30',
+      'SELECT id, kind, target, status, attempts, error, created_at, sent_at FROM whatsapp_queue ORDER BY created_at DESC LIMIT 30',
     );
-    res.json({ configured: whatsappConfigured(), items: rows });
+    res.json({
+      configured: whatsappConfigured(),
+      bot: { linked: botState().fresh, connectedAt: botState().connectedAt || null, phone: botState().phone || null },
+      items: rows,
+    });
   }),
 );
+
+whatsappRouter.get(
+  '/whatsapp/groups',
+  asyncHandler(async (_req, res) => {
+    const rows = await query(
+      'SELECT id, jid, name, category, send_time AS sendTime, active, updated_at FROM whatsapp_groups ORDER BY active DESC, name ASC',
+    );
+    res.json({ items: rows, bot: { linked: botState().fresh } });
+  }),
+);
+
+whatsappRouter.put(
+  '/whatsapp/groups/:id',
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT id FROM whatsapp_groups WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That group is not on the list.', 'NOT_FOUND');
+    const name = cleanText(req.body?.name, 100);
+    const category = cleanText(req.body?.category, 60);
+    const sendTime = req.body?.sendTime ? String(req.body.sendTime).trim() : null;
+    if (sendTime && !TIME_RE.test(sendTime))
+      throw new ApiError(400, 'Daily time must be HH:MM (24-hour), e.g. 06:00.', 'TIME_INVALID');
+    const active = req.body?.active ? 1 : 0;
+    await exec(
+      'UPDATE whatsapp_groups SET name = ?, category = ?, send_time = ?, active = ?, updated_at = ? WHERE id = ?',
+      [name, category, sendTime, active, nowIso(), req.params.id],
+    );
+    res.json({ ok: true });
+  }),
+);
+
 whatsappRouter.post(
   '/whatsapp/flush',
   asyncHandler(async (_req, res) => {
