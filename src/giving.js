@@ -60,6 +60,23 @@ function normalizeKenyanPhone(value) {
   return msisdn;
 }
 
+// Real Safaricom STK outcomes. ResultCode comes back from the STK query and the
+// C2B callback: 0 = success, 1 = insufficient funds, 1032 = cancelled by the
+// user, 1037 = no response on the phone (timeout), 2001 = wrong PIN entered.
+const MPESA_FAILURES = {
+  1: 'There were insufficient funds in the M-Pesa account.',
+  1032: 'The M-Pesa request was cancelled before payment.',
+  1037: 'There was no response on the phone. The M-Pesa request timed out.',
+  2001: 'The M-Pesa PIN entered was incorrect.',
+};
+
+function mpesaFailureReason(resultCode, resultDesc) {
+  const code = Number(resultCode);
+  if (MPESA_FAILURES[code]) return MPESA_FAILURES[code];
+  const desc = String(resultDesc ?? '').trim().slice(0, 200);
+  return desc ? `M-Pesa reported: ${desc}` : 'M-Pesa reported that the payment was not completed.';
+}
+
 async function findDonation(id) {
   const rows = await query('SELECT * FROM donations WHERE id = ?', [id]);
   return rows[0] ?? null;
@@ -259,13 +276,22 @@ givingRouter.post(
       const payload = await response.json().catch(() => ({}));
       if (!response.ok || payload?.status !== true || !payload?.data?.authorization_url)
         throw new Error(payload?.message || `paystack init ${response.status}`);
-      await exec('UPDATE donations SET checkout_url = ?, updated_at = ? WHERE id = ?', [
+      await exec('UPDATE donations SET checkout_url = ?, provider_ref = ?, updated_at = ? WHERE id = ?', [
         payload.data.authorization_url,
+        // provider_ref holds the inline access_code for card gifts (Paystack's
+        // real reference is the donation id). It keeps the webview flow able to
+        // resume an unfinished payment without a schema migration.
+        payload.data.access_code ?? null,
         nowIso(),
         donationId,
       ]);
       donation.checkout_url = payload.data.authorization_url;
-      return res.json(startedGift(await findDonation(donationId), { receiptToken }));
+      return res.json(
+        startedGift(await findDonation(donationId), {
+          receiptToken,
+          accessCode: payload.data.access_code ?? null,
+        }),
+      );
     } catch (error) {
       return res.json(
         startedGift(await findDonation(donationId), {
@@ -298,12 +324,19 @@ async function confirmMpesa(donation) {
       signal: AbortSignal.timeout(15000),
     });
     const payload = await response.json().catch(() => ({}));
+    // Daraja reports a request still in progress either as an API error
+    // (errorCode 500.001.1001, no ResultCode) or with a ResultDesc saying it
+    // is processing. Neither is an outcome: stay pending and check again.
+    const desc = String(payload?.ResultDesc ?? '').toLowerCase();
+    if (payload?.errorCode || desc.includes('processing')) return donation;
     const resultCode = Number(payload?.ResultCode);
     if (Number.isNaN(resultCode)) return donation; // stay pending on unreadable replies
     if (resultCode === 0) {
       await finalizeDonation(donation.id, 'success', donation.reference ?? donation.provider_ref, null);
-    } else if ([1032, 1037, 1, 2001].includes(resultCode)) {
-      await finalizeDonation(donation.id, 'failed', null, 'M-Pesa reported the request was not completed.');
+    } else if (resultCode > 0) {
+      // Any positive code is terminal (cancelled, insufficient funds, wrong
+      // PIN, timeout…). The mapped reason tells the giver what happened.
+      await finalizeDonation(donation.id, 'failed', null, mpesaFailureReason(resultCode, payload?.ResultDesc));
     }
     return await findDonation(donation.id);
   } catch {
@@ -313,9 +346,11 @@ async function confirmMpesa(donation) {
 
 // Paystack outcome via transaction verify (exact reference, amount, currency, status).
 async function confirmPaystack(donation) {
-  if (!donation.provider_ref && !donation.id) return donation;
+  if (!donation.id) return donation;
   try {
-    const reference = donation.provider_ref || donation.id;
+    // initialize was called with reference = donation id; provider_ref holds
+    // the inline access_code, never the reference.
+    const reference = donation.id;
     const response = await fetch(`${PAYSTACK_BASE}/transaction/verify/${encodeURIComponent(reference)}`, {
       headers: { Authorization: `Bearer ${config.giving.paystackSecretKey}` },
       signal: AbortSignal.timeout(15000),
@@ -357,7 +392,14 @@ givingRouter.post(
     let updated = donation;
     if (donation.method === 'mpesa' && config.giving.mpesa) updated = await confirmMpesa(donation);
     if (donation.method === 'card' && config.giving.card) updated = await confirmPaystack(donation);
-    res.json(donationToApi(updated));
+    const payload = donationToApi(updated);
+    // An unfinished card gift stays resumable: hand back the inline access
+    // code and hosted checkout URL while the payment is still open.
+    if (payload.status === 'pending' && payload.method === 'card') {
+      payload.accessCode = updated.provider_ref ?? null;
+      payload.checkoutUrl = updated.checkout_url ?? null;
+    }
+    res.json(payload);
   }),
 );
 
@@ -383,8 +425,18 @@ paymentRouter.post(
       donation.status === 'pending' &&
       sha256hex(req.params.receiptToken) === donation.receipt_token_hash
     ) {
-      // Re-confirm through Daraja before trusting any callback content.
-      await confirmMpesa(donation);
+      const body = typeof req.body === 'object' && req.body ? req.body : {};
+      const resultCode = Number(body?.ResultCode);
+      if (Number.isFinite(resultCode) && resultCode > 0) {
+        // Terminal failure reported by Safaricom: record the real reason now.
+        // A refresh re-check can still correct a wrong verdict later, because
+        // finalizeDonation refuses only success/reversed.
+        await finalizeDonation(donation.id, 'failed', null, mpesaFailureReason(resultCode, body?.ResultDesc));
+      } else {
+        // Success or still-processing: re-confirm through Daraja before
+        // trusting any callback content.
+        await confirmMpesa(donation);
+      }
     }
     res.json({ ResultCode: 0, ResultDesc: 'Accepted' });
   }),

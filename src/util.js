@@ -157,6 +157,7 @@ export function donationToApi(row) {
     method: row.method,
     status: row.status,
     reference: row.reference ?? null,
+    failureReason: row.failure_reason ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
