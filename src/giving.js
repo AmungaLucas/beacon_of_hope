@@ -269,6 +269,9 @@ givingRouter.post(
           amount: amountCents,
           currency: 'KES',
           reference: donationId,
+          // Card gifts only: without this Paystack shows every channel enabled
+          // on the account (M-Pesa, Airtel Money…) inside the checkout.
+          channels: ['card'],
           callback_url: `${config.appUrl}/api/v1/payments/paystack/return`,
         }),
         signal: AbortSignal.timeout(20000),
@@ -383,6 +386,57 @@ async function finalizeDonation(id, status, reference, failureReason) {
     'UPDATE donations SET status = ?, reference = COALESCE(?, reference), failure_reason = ?, updated_at = ? WHERE id = ?',
     [status, reference, failureReason, nowIso(), id],
   );
+}
+
+// --- Reconciliation sweep ---
+// Provider callbacks are not guaranteed to arrive (sandbox quirks, hosting
+// firewalls, the app being closed): a payment can complete at Safaricom or
+// Paystack while the record stays pending forever. Every 45s each pending
+// donation with a provider ref is re-checked directly against its provider —
+// the same confirmMpesa/confirmPaystack used by refresh — so a completed
+// payment always lands. Gifts younger than 30s are skipped: the giver may
+// still be mid-PIN and the app polls actively during that window.
+const SWEEP_INTERVAL_MS = 45000;
+const SWEEP_MIN_AGE_MS = 30000;
+let sweeping = false;
+async function sweepPendingDonations() {
+  if (sweeping || (!config.giving.mpesa && !config.giving.card)) return;
+  sweeping = true;
+  try {
+    const cutoff = new Date(Date.now() - SWEEP_MIN_AGE_MS).toISOString();
+    const stale = await query(
+      `SELECT * FROM donations WHERE status = 'pending' AND provider_ref IS NOT NULL
+       AND created_at < ? ORDER BY created_at ASC LIMIT 20`,
+      [cutoff],
+    );
+    if (stale.length) console.log(`[sweep] re-checking ${stale.length} pending donation(s)`);
+    for (const donation of stale) {
+      if (donation.method === 'mpesa' && config.giving.mpesa) await confirmMpesa(donation);
+      else if (donation.method === 'card' && config.giving.card) await confirmPaystack(donation);
+      const after = await findDonation(donation.id);
+      if (after.status !== 'pending')
+        console.log(`[sweep] ${donation.id.slice(0, 8)} → ${after.status}`);
+    }
+  } catch {
+    // Unreachable provider or DB hiccup: the next tick retries.
+  } finally {
+    sweeping = false;
+  }
+}
+export function startGivingSweep() {
+  void sweepPendingDonations();
+  setInterval(() => void sweepPendingDonations(), SWEEP_INTERVAL_MS);
+}
+
+// Manual re-check used by the admin dashboard: run the provider confirmation
+// for one donation on demand and return the fresh record.
+export async function recheckDonation(donationId) {
+  const donation = await findDonation(donationId);
+  if (!donation) return null;
+  if (donation.status !== 'pending') return donation;
+  if (donation.method === 'mpesa' && config.giving.mpesa) return confirmMpesa(donation);
+  if (donation.method === 'card' && config.giving.card) return confirmPaystack(donation);
+  return donation;
 }
 
 givingRouter.post(

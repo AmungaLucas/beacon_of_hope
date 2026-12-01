@@ -61,6 +61,10 @@ const env = {
   cookieSecure: ['auto', 'true', 'false'].includes(get('COOKIE_SECURE'))
     ? get('COOKIE_SECURE')
     : 'auto',
+
+  // Shared secret for the ministry admin dashboard (/admin). Left empty, the
+  // admin endpoints answer 404 so they never reveal that they exist.
+  adminToken: get('ADMIN_TOKEN') || '',
 };
 
 export const config = env;

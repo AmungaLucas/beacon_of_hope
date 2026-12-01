@@ -4,11 +4,13 @@ import { createServer } from 'node:http';
 import { mkdirSync } from 'node:fs';
 import { createApp } from './src/app.js';
 import { init as initDb } from './src/db.js';
+import { startGivingSweep } from './src/giving.js';
 import { config } from './src/config.js';
 
 mkdirSync('./data', { recursive: true });
 
 await initDb();
+startGivingSweep(); // re-checks pending payments against providers every 45s
 const app = await createApp();
 const port = Number(process.env.PORT) || 3000;
 

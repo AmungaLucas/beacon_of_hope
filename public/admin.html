@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beacon of Hope · Admin</title>
+<style>
+  :root {
+    --bg: #0b120e; --panel: #121b15; --panel-2: #17231b; --line: #24352a;
+    --ink: #f3f1e4; --muted: #9aa896; --green: #58c98a; --gold: #e0d5a9;
+    --red: #e07a6a; --amber: #d9b25f; --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    font-size: clamp(14px, 1.6vw, 15px); line-height: 1.5;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: clamp(16px, 4vw, 32px); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  h1 { font-size: clamp(18px, 3.4vw, 24px); margin: 0; letter-spacing: .3px; }
+  h1 .hope { color: var(--gold); font-style: italic; }
+  .sub { color: var(--muted); font-size: 13px; }
+  button {
+    font: inherit; cursor: pointer; border-radius: 10px; padding: 9px 16px;
+    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
+  }
+  button:hover { border-color: var(--green); }
+  button.primary { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 600; }
+  button.mini { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+  input[type="password"] {
+    width: 100%; font: inherit; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); margin: 10px 0 4px;
+  }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
+  .card .v { font-size: clamp(18px, 3vw, 24px); font-weight: 700; margin-top: 4px; }
+  .card .v.green { color: var(--green); } .card .v.gold { color: var(--gold); }
+  .card .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 2.5vw, 20px); margin-bottom: 24px; }
+  section > .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  section h2 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .4px; }
+  .success { background: rgba(88,201,138,.15); color: var(--green); }
+  .pending { background: rgba(217,178,95,.15); color: var(--amber); }
+  .failed, .reversed { background: rgba(224,122,106,.15); color: var(--red); }
+  .muted { color: var(--muted); }
+  .reason { color: var(--muted); font-size: 12px; max-width: 260px; }
+  .login { max-width: 420px; margin: 10vh auto 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 32px); }
+  .login p { color: var(--muted); font-size: 13px; }
+  .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 6px 0; }
+  .ok { color: var(--green); font-size: 12px; }
+  code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+  @media (max-width: 640px) { .reason { max-width: 160px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header id="topbar" style="display:none">
+    <div>
+      <h1>Beacon of <span class="hope">Hope</span> · Admin</h1>
+      <div class="sub">Payments and people, at a glance.</div>
+    </div>
+    <div style="display:flex; gap:8px">
+      <button id="refreshBtn" class="primary">Refresh</button>
+      <button id="logoutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <div class="login" id="login">
+    <h1>Beacon of <span class="hope">Hope</span></h1>
+    <p>Ministry dashboard. Sign in with the admin token from the server environment
+      (<code>ADMIN_TOKEN</code> in the app's <code>.env</code>).</p>
+    <input id="token" type="password" placeholder="Admin token" autocomplete="off">
+    <div class="err" id="loginErr"></div>
+    <button id="loginBtn" class="primary" style="width:100%">Open dashboard</button>
+  </div>
+
+  <div id="dash" style="display:none">
+    <div class="cards" id="cards"></div>
+
+    <section>
+      <div class="head"><h2>Recent gifts</h2><span class="sub" id="donUpdated"></span></div>
+      <div class="scroll"><table id="donTable">
+        <thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Status</th><th>Giver</th><th>Reference</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+
+    <section>
+      <div class="head"><h2>People</h2></div>
+      <div class="scroll"><table id="usersTable">
+        <thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Role</th><th>Gifts</th><th>Given</th></tr></thead>
+        <tbody></tbody>
+      </table></div>
+    </section>
+  </div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const kes = (cents) => 'KES ' + (cents / 100).toLocaleString('en-KE');
+  const when = (iso) => new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
+  let token = localStorage.getItem('boh-admin-token') || '';
+  let timer = null;
+
+  async function api(path, options) {
+    const res = await fetch('/api/v1' + path, {
+      ...(options || {}),
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    });
+    if (res.status === 401) { showLogin('Session ended — sign in again.'); throw new Error('auth'); }
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+    return res.json();
+  }
+
+  function showLogin(message) {
+    localStorage.removeItem('boh-admin-token');
+    token = '';
+    clearInterval(timer);
+    $('loginErr').textContent = message || '';
+    $('login').style.display = '';
+    $('dash').style.display = 'none';
+    $('topbar').style.display = 'none';
+  }
+
+  function showDash() {
+    $('login').style.display = 'none';
+    $('dash').style.display = '';
+    $('topbar').style.display = 'flex';
+    loadAll();
+    clearInterval(timer);
+    timer = setInterval(loadAll, 60000);
+  }
+
+  function card(k, v, cls, s) {
+    return '<div class="card"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div>' +
+      (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
+  }
+
+  async function loadAll() {
+    try {
+      const [overview, donations, users] = await Promise.all([
+        api('/admin/overview'), api('/admin/donations?limit=100'), api('/admin/users?limit=100'),
+      ]);
+      const d = overview.donations, c = overview.content;
+      $('cards').innerHTML =
+        card('Confirmed · all time', kes(d.success.cents), 'green', d.success.count + ' gift(s)') +
+        card('Confirmed · today', kes(d.today.cents), 'green', d.today.count + ' gift(s)') +
+        card('Confirmed · 7 days', kes(d.last7days.cents), 'gold', d.last7days.count + ' gift(s)') +
+        card('Pending', d.pending.count, '', 'awaiting provider verdict') +
+        card('Not completed', d.failed.count, '', d.reversed.count + ' reversed') +
+        card('People', c.users, '', c.devotionals + ' devotionals · ' + c.notes + ' notes');
+
+      $('donTable').querySelector('tbody').innerHTML = donations.map((r) => {
+        const chip = '<span class="chip ' + r.status + '">' + r.status.toUpperCase() + '</span>';
+        const recheck = r.status === 'pending'
+          ? '<button class="mini" data-recheck="' + r.id + '">Re-check</button>' : '';
+        return '<tr><td>' + when(r.createdAt) + '</td>' +
+          '<td>' + kes(r.amount) + '</td>' +
+          '<td>' + (r.method === 'mpesa' ? 'M-Pesa' : 'Card') + '</td>' +
+          '<td>' + chip + (r.failureReason ? '<div class="reason">' + r.failureReason + '</div>' : '') + '</td>' +
+          '<td>' + (r.giverEmail || '<span class="muted">guest</span>') + '</td>' +
+          '<td class="muted">' + (r.reference || '—') + '</td>' +
+          '<td>' + recheck + '</td></tr>';
+      }).join('') || '<tr><td colspan="7" class="muted">No gifts yet.</td></tr>';
+      $('donUpdated').textContent = 'updated ' + new Date().toLocaleTimeString();
+
+      $('usersTable').querySelector('tbody').innerHTML = users.map((u) =>
+        '<tr><td>' + when(u.createdAt) + '</td><td>' + u.name + '</td><td>' + u.email + '</td>' +
+        '<td>' + u.role + '</td><td>' + u.gifts + '</td><td>' + kes(u.givenCents) + '</td></tr>',
+      ).join('') || '<tr><td colspan="6" class="muted">No accounts yet.</td></tr>';
+    } catch (error) {
+      if (error.message !== 'auth') $('donUpdated').textContent = '⚠ ' + error.message;
+    }
+  }
+
+  document.addEventListener('click', async (event) => {
+    const id = event.target?.dataset?.recheck;
+    if (!id) return;
+    event.target.disabled = true;
+    try {
+      await api('/admin/donations/' + id + '/recheck', { method: 'POST' });
+      await loadAll();
+    } catch (error) { event.target.disabled = false; }
+  });
+  $('loginBtn').addEventListener('click', async () => {
+    token = $('token').value.trim();
+    if (!token) return ($('loginErr').textContent = 'Paste the admin token first.');
+    localStorage.setItem('boh-admin-token', token);
+    try { await api('/admin/overview'); showDash(); }
+    catch (error) { if (error.message !== 'auth') $('loginErr').textContent = 'Token rejected: ' + error.message; }
+  });
+  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+  $('refreshBtn').addEventListener('click', loadAll);
+  $('logoutBtn').addEventListener('click', () => showLogin());
+  if (token) api('/admin/overview').then(showDash).catch(() => {});
+</script>
+</body>
+</html>

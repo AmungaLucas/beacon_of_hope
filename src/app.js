@@ -8,8 +8,10 @@ import { aiRouter } from './ai.js';
 import { notesRouter } from './notes.js';
 import { givingRouter, paymentRouter } from './giving.js';
 import { studioRouter } from './studio.js';
+import { adminRouter } from './admin.js';
 import { config } from './config.js';
 import { ApiError } from './util.js';
+import { fileURLToPath } from 'node:url';
 
 function corsMiddleware(req, res, next) {
   const origin = req.headers.origin;
@@ -55,6 +57,13 @@ export async function createApp() {
   app.use('/api/v1', givingRouter);
   app.use('/api/v1', paymentRouter);
   app.use('/api/v1/studio', studioRouter);
+  app.use('/api/v1', adminRouter);
+
+  // Ministry admin dashboard: static page from the same origin; its API calls
+  // authenticate with the ADMIN_TOKEN held in the server environment.
+  app.get(['/admin', '/admin/'], (_req, res) => {
+    res.sendFile(fileURLToPath(new URL('../public/admin.html', import.meta.url)));
+  });
 
   app.get('/', (_req, res) => {
     res.json({
