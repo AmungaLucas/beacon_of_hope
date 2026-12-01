@@ -10,3 +10,4 @@ await runMigrations(query, exec);
 const tables = await listTables(query);
 console.log(`migrations applied (${dbDialect}); tables: ${tables.map((t) => t.name).join(', ')}`);
 console.log(`database: ${dbDialect === 'mysql' ? config.db.database : config.db.sqlitePath}`);
+process.exit(0); // the mysql pool would otherwise keep the process alive

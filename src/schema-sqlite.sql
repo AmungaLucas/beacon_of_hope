@@ -132,3 +132,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_audit_time ON audit_log (created_at);
+
+CREATE TABLE IF NOT EXISTS whatsapp_queue (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  target TEXT NOT NULL,
+  text TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'queued',
+  attempts INT NOT NULL DEFAULT 0,
+  error TEXT,
+  dedupe_key TEXT UNIQUE,
+  created_at TEXT NOT NULL,
+  sent_at TEXT
+);

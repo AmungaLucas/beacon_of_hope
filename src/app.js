@@ -8,6 +8,7 @@ import { aiRouter } from './ai.js';
 import { notesRouter } from './notes.js';
 import { givingRouter, paymentRouter } from './giving.js';
 import { studioRouter } from './studio.js';
+import { whatsappRouter } from './whatsapp.js';
 import { adminRouter } from './admin.js';
 import { config } from './config.js';
 import { ApiError } from './util.js';
@@ -57,6 +58,7 @@ export async function createApp() {
   app.use('/api/v1', givingRouter);
   app.use('/api/v1', paymentRouter);
   app.use('/api/v1/studio', studioRouter);
+  app.use('/api/v1/studio', whatsappRouter);
   app.use('/api/v1', adminRouter);
 
   // Ministry admin dashboard: static page from the same origin; its API calls

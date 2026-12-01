@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beacon of Hope · Admin</title>
+<title>Beacon of Hope · Studio</title>
 <style>
   :root {
     --bg: #0b120e; --panel: #121b15; --panel-2: #17231b; --line: #24352a;
@@ -11,195 +11,675 @@
     --red: #e07a6a; --amber: #d9b25f; --radius: 14px;
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--ink);
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-    font-size: clamp(14px, 1.6vw, 15px); line-height: 1.5;
-  }
-  .wrap { max-width: 1080px; margin: 0 auto; padding: clamp(16px, 4vw, 32px); }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Segoe UI', system-ui, sans-serif; font-size: clamp(14px, 1.6vw, 15px); line-height: 1.5; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: clamp(14px, 3.5vw, 30px); }
+  header.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
   h1 { font-size: clamp(18px, 3.4vw, 24px); margin: 0; letter-spacing: .3px; }
   h1 .hope { color: var(--gold); font-style: italic; }
   .sub { color: var(--muted); font-size: 13px; }
-  button {
-    font: inherit; cursor: pointer; border-radius: 10px; padding: 9px 16px;
-    border: 1px solid var(--line); background: var(--panel-2); color: var(--ink);
-  }
+  nav.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+  nav.tabs button { border-radius: 999px; padding: 7px 16px; font-size: 13px; }
+  nav.tabs button.active { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 600; }
+  button { font: inherit; cursor: pointer; border-radius: 10px; padding: 9px 16px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); }
   button:hover { border-color: var(--green); }
   button.primary { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 600; }
+  button.gold { background: var(--gold); border-color: var(--gold); color: #141204; font-weight: 600; }
+  button.danger { border-color: var(--red); color: var(--red); }
   button.mini { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
-  input[type="password"] {
-    width: 100%; font: inherit; padding: 12px 14px; border-radius: 10px;
-    border: 1px solid var(--line); background: var(--bg); color: var(--ink); margin: 10px 0 4px;
-  }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 24px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
+  textarea { resize: vertical; min-height: 74px; }
+  label.f { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 2.5vw, 20px); margin-bottom: 20px; }
+  section h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
   .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
   .card .v { font-size: clamp(18px, 3vw, 24px); font-weight: 700; margin-top: 4px; }
-  .card .v.green { color: var(--green); } .card .v.gold { color: var(--gold); }
+  .v.green { color: var(--green); } .v.gold { color: var(--gold); } .v.red { color: var(--red); }
   .card .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 2.5vw, 20px); margin-bottom: 24px; }
-  section > .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  section h2 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
   .scroll { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 13px; }
+  table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13px; }
   th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   tr:last-child td { border-bottom: none; }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; letter-spacing: .4px; }
-  .success { background: rgba(88,201,138,.15); color: var(--green); }
-  .pending { background: rgba(217,178,95,.15); color: var(--amber); }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .success, .published, .sent { background: rgba(88,201,138,.15); color: var(--green); }
+  .pending, .review, .queued, .draft { background: rgba(217,178,95,.15); color: var(--amber); }
   .failed, .reversed { background: rgba(224,122,106,.15); color: var(--red); }
   .muted { color: var(--muted); }
-  .reason { color: var(--muted); font-size: 12px; max-width: 260px; }
-  .login { max-width: 420px; margin: 10vh auto 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 32px); }
+  .reason { color: var(--muted); font-size: 12px; }
+  .login { max-width: 430px; margin: 9vh auto 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 32px); }
   .login p { color: var(--muted); font-size: 13px; }
   .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 6px 0; }
-  .ok { color: var(--green); font-size: 12px; }
+  .ok { color: var(--green); font-size: 13px; min-height: 16px; margin: 4px 0; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .bar input, .bar select { width: auto; }
+  .fieldpair { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 14px; margin-bottom: 14px; }
+  .fieldpair h3 { font-size: 13px; color: var(--gold); margin: 8px 0 0; }
+  .hint { color: var(--muted); font-size: 12.5px; }
   code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
-  @media (max-width: 640px) { .reason { max-width: 160px; } }
+  @media (max-width: 720px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header id="topbar" style="display:none">
+  <header class="top" id="topbar" style="display:none">
     <div>
-      <h1>Beacon of <span class="hope">Hope</span> · Admin</h1>
-      <div class="sub">Payments and people, at a glance.</div>
+      <h1>Beacon of <span class="hope">Hope</span> · Studio</h1>
+      <div class="sub" id="whoami"></div>
     </div>
     <div style="display:flex; gap:8px">
-      <button id="refreshBtn" class="primary">Refresh</button>
       <button id="logoutBtn">Sign out</button>
     </div>
   </header>
 
+  <nav class="tabs" id="tabs" style="display:none"></nav>
+
   <div class="login" id="login">
     <h1>Beacon of <span class="hope">Hope</span></h1>
-    <p>Ministry dashboard. Sign in with the admin token from the server environment
-      (<code>ADMIN_TOKEN</code> in the app's <code>.env</code>).</p>
-    <input id="token" type="password" placeholder="Admin token" autocomplete="off">
+    <p>Ministry studio. Sign in with your Beacon of Hope account. Editors write and submit;
+      administrators publish, schedule and manage people and finances.</p>
+    <label class="f">Email</label>
+    <input id="email" type="email" autocomplete="username">
+    <label class="f">Password</label>
+    <input id="password" type="password" autocomplete="current-password">
     <div class="err" id="loginErr"></div>
-    <button id="loginBtn" class="primary" style="width:100%">Open dashboard</button>
+    <button id="loginBtn" class="primary" style="width:100%">Sign in</button>
   </div>
 
   <div id="dash" style="display:none">
-    <div class="cards" id="cards"></div>
+    <div id="sec-overview" class="sec">
+      <div class="cards" id="cards"></div>
+    </div>
 
-    <section>
-      <div class="head"><h2>Recent gifts</h2><span class="sub" id="donUpdated"></span></div>
-      <div class="scroll"><table id="donTable">
-        <thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Status</th><th>Giver</th><th>Reference</th><th></th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-    </section>
+    <div id="sec-devotions" class="sec">
+      <section id="devList">
+        <div class="bar">
+          <h2 style="margin:0; flex:1">Devotions</h2>
+          <select id="devStatus"><option value="">All statuses</option><option>draft</option><option>review</option><option>published</option></select>
+          <input id="devQ" placeholder="Search titles…" style="max-width:200px">
+          <button class="mini" id="devRefresh">Show</button>
+          <button class="mini primary" id="devNew">New devotion</button>
+          <button class="mini gold adminOnly" id="devAutofill">Generate tomorrow's</button>
+        </div>
+        <div class="scroll"><table id="devTable">
+          <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Updated</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ok" id="devMsg"></div>
+      </section>
+      <section id="devEditor" style="display:none">
+        <div class="bar">
+          <h2 style="margin:0; flex:1" id="devEditorTitle">New devotion</h2>
+          <button class="mini" id="devClose">Close</button>
+        </div>
+        <div class="grid4">
+          <div><label class="f">Book</label><select id="devBook"></select></div>
+          <div><label class="f">Chapter</label><input id="devChapter" type="number" min="1" max="150" value="23"></div>
+          <div><label class="f">Verse from</label><input id="devVerseStart" type="number" min="1" max="176" value="1"></div>
+          <div><label class="f">Verse to</label><input id="devVerseEnd" type="number" min="1" max="176" value="6"></div>
+        </div>
+        <div class="grid3">
+          <div><label class="f">Category</label><input id="devCategory" placeholder="Daily walk"></div>
+          <div><label class="f">Minutes</label><input id="devMinutes" type="number" min="1" max="120" value="5"></div>
+          <div><label class="f">Theme for the AI writer (optional)</label><input id="devTheme" placeholder="e.g. trusting God in a hard season"></div>
+        </div>
+        <div class="bar" style="margin-top:12px">
+          <button class="gold" id="devGenerate">✦ Generate draft with AI</button>
+          <span class="hint">Generates both languages from the passage above — review before saving.</span>
+        </div>
+        <div class="fieldpair"><h3>English</h3>
+          <label class="f">Title</label><input id="en_title">
+          <label class="f">Subtitle</label><input id="en_subtitle">
+          <label class="f">Reflection</label><textarea id="en_reflection"></textarea>
+          <label class="f">Application</label><textarea id="en_application"></textarea>
+          <label class="f">Prayer</label><textarea id="en_prayer"></textarea>
+          <label class="f">Question</label><textarea id="en_question"></textarea>
+        </div>
+        <div class="fieldpair"><h3>Kiswahili</h3>
+          <label class="f">Title</label><input id="sw_title">
+          <label class="f">Subtitle</label><input id="sw_subtitle">
+          <label class="f">Reflection</label><textarea id="sw_reflection"></textarea>
+          <label class="f">Application</label><textarea id="sw_application"></textarea>
+          <label class="f">Prayer</label><textarea id="sw_prayer"></textarea>
+          <label class="f">Question</label><textarea id="sw_question"></textarea>
+        </div>
+        <div class="bar">
+          <button class="primary" id="devSave">Save draft</button>
+          <button id="devSubmit">Submit for review</button>
+          <span class="adminWrap" style="display:none; display:none">
+            <input id="devPublishAt" type="datetime-local" style="width:auto">
+            <button class="gold" id="devPublish">Publish</button>
+            <button id="devUnpublish">Unpublish</button>
+          </span>
+          <span id="devState" class="hint"></span>
+        </div>
+        <div class="err" id="devErr"></div>
+      </section>
+    </div>
 
-    <section>
-      <div class="head"><h2>People</h2></div>
-      <div class="scroll"><table id="usersTable">
-        <thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Role</th><th>Gifts</th><th>Given</th></tr></thead>
-        <tbody></tbody>
-      </table></div>
-    </section>
+    <div id="sec-inspirations" class="sec">
+      <section>
+        <div class="bar">
+          <h2 style="margin:0; flex:1">TikTok inspirations</h2>
+          <button class="mini primary" id="insNew">New inspiration</button>
+        </div>
+        <div class="scroll"><table id="insTable">
+          <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Link</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ok" id="insMsg"></div>
+      </section>
+      <section id="insEditor" style="display:none">
+        <div class="bar"><h2 style="margin:0; flex:1" id="insEditorTitle">New inspiration</h2>
+          <button class="mini" id="insClose">Close</button></div>
+        <div class="grid2">
+          <div><label class="f">Title (EN)</label><input id="ins_title"></div>
+          <div><label class="f">Title (SW)</label><input id="ins_titleSw"></div>
+          <div><label class="f">Description (EN)</label><textarea id="ins_description"></textarea></div>
+          <div><label class="f">Description (SW)</label><textarea id="ins_descriptionSw"></textarea></div>
+          <div><label class="f">TikTok video URL</label><input id="ins_url" placeholder="https://www.tiktok.com/@name/video/1234567890"></div>
+          <div><label class="f">Category</label><input id="ins_category" placeholder="Hope"></div>
+        </div>
+        <div class="bar" style="margin-top:12px">
+          <button class="primary" id="insSave">Save draft</button>
+          <button id="insSubmit">Submit for review</button>
+          <span class="adminWrap2" style="display:none">
+            <input id="insPublishAt" type="datetime-local" style="width:auto">
+            <button class="gold" id="insPublish">Publish</button>
+            <button id="insUnpublish">Unpublish</button>
+            <button class="danger" id="insDelete">Delete</button>
+          </span>
+          <span id="insState" class="hint"></span>
+        </div>
+        <div class="err" id="insErr"></div>
+      </section>
+    </div>
+
+    <div id="sec-people" class="sec">
+      <section>
+        <h2>People</h2>
+        <div class="scroll"><table id="peopleTable">
+          <thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ok" id="peopleMsg"></div>
+      </section>
+    </div>
+
+    <div id="sec-finances" class="sec">
+      <section>
+        <div class="bar">
+          <h2 style="margin:0; flex:1">Finances</h2>
+          <select id="donStatus"><option value="">All statuses</option><option>success</option><option>pending</option><option>failed</option><option>reversed</option></select>
+          <button class="mini" id="donRefresh">Show</button>
+          <button class="mini" id="donCsv">Export CSV</button>
+        </div>
+        <div class="cards" id="donTotals" style="margin-bottom:14px"></div>
+        <div class="scroll"><table id="donTable">
+          <thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Status</th><th>Giver</th><th>Reference</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="bar" style="margin-top:10px">
+          <button class="mini" id="donMore">Load more</button>
+          <span class="hint" id="donPage"></span>
+        </div>
+      </section>
+    </div>
+
+    <div id="sec-ai" class="sec">
+      <section>
+        <h2>AI usage (app assistants)</h2>
+        <div class="scroll"><table id="aiUsageTable">
+          <thead><tr><th>Day</th><th>Name</th><th>Email</th><th>Attempts</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+      <section>
+        <h2>AI entitlements</h2>
+        <div class="scroll"><table id="aiEntTable">
+          <thead><tr><th>Name</th><th>Email</th><th>Paid until</th><th>Note</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="bar" style="margin-top:10px">
+          <input id="aiEntEmail" placeholder="email of the account" style="max-width:240px">
+          <input id="aiEntUntil" type="datetime-local" style="width:auto">
+          <input id="aiEntNote" placeholder="note" style="max-width:180px">
+          <button class="mini primary" id="aiEntSave">Grant / update</button>
+        </div>
+        <div class="ok" id="aiMsg"></div>
+      </section>
+    </div>
+
+    <div id="sec-broadcasts" class="sec">
+      <section>
+        <div class="bar">
+          <h2 style="margin:0; flex:1">WhatsApp broadcasts</h2>
+          <button class="mini" id="waFlush">Send queued now</button>
+        </div>
+        <div class="hint" id="waConfig"></div>
+        <div class="scroll" style="margin-top:10px"><table id="waTable">
+          <thead><tr><th>When</th><th>Kind</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ok" id="waMsg"></div>
+      </section>
+    </div>
+
+    <div id="sec-audit" class="sec">
+      <section>
+        <h2>Recent actions</h2>
+        <div class="scroll"><table id="auditTable">
+          <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+    </div>
   </div>
 </div>
 <script>
-  const $ = (id) => document.getElementById(id);
-  const kes = (cents) => 'KES ' + (cents / 100).toLocaleString('en-KE');
-  const when = (iso) => new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' });
-  let token = localStorage.getItem('boh-admin-token') || '';
-  let timer = null;
+/* ====== constants ====== */
+const BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Songs","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
+const $ = (id) => document.getElementById(id);
+const kes = (n) => 'KES ' + Number(n).toLocaleString('en-KE');
+const when = (iso) => iso ? new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = localStorage.getItem('boh-studio-token') || '';
+let me = JSON.parse(localStorage.getItem('boh-studio-me') || 'null');
+const isAdmin = () => me?.role === 'admin';
+let devEditingId = null, devRow = null, insEditingId = null, insRow = null, donPage = 1, donItems = [];
 
-  async function api(path, options) {
-    const res = await fetch('/api/v1' + path, {
-      ...(options || {}),
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    });
-    if (res.status === 401) { showLogin('Session ended — sign in again.'); throw new Error('auth'); }
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
-    return res.json();
-  }
-
-  function showLogin(message) {
-    localStorage.removeItem('boh-admin-token');
-    token = '';
-    clearInterval(timer);
-    $('loginErr').textContent = message || '';
-    $('login').style.display = '';
-    $('dash').style.display = 'none';
-    $('topbar').style.display = 'none';
-  }
-
-  function showDash() {
-    $('login').style.display = 'none';
-    $('dash').style.display = '';
-    $('topbar').style.display = 'flex';
-    loadAll();
-    clearInterval(timer);
-    timer = setInterval(loadAll, 60000);
-  }
-
-  function card(k, v, cls, s) {
-    return '<div class="card"><div class="k">' + k + '</div><div class="v ' + (cls || '') + '">' + v + '</div>' +
-      (s ? '<div class="s">' + s + '</div>' : '') + '</div>';
-  }
-
-  async function loadAll() {
-    try {
-      const [overview, donations, users] = await Promise.all([
-        api('/admin/overview'), api('/admin/donations?limit=100'), api('/admin/users?limit=100'),
-      ]);
-      const d = overview.donations, c = overview.content;
-      $('cards').innerHTML =
-        card('Confirmed · all time', kes(d.success.cents), 'green', d.success.count + ' gift(s)') +
-        card('Confirmed · today', kes(d.today.cents), 'green', d.today.count + ' gift(s)') +
-        card('Confirmed · 7 days', kes(d.last7days.cents), 'gold', d.last7days.count + ' gift(s)') +
-        card('Pending', d.pending.count, '', 'awaiting provider verdict') +
-        card('Not completed', d.failed.count, '', d.reversed.count + ' reversed') +
-        card('People', c.users, '', c.devotionals + ' devotionals · ' + c.notes + ' notes');
-
-      $('donTable').querySelector('tbody').innerHTML = donations.map((r) => {
-        const chip = '<span class="chip ' + r.status + '">' + r.status.toUpperCase() + '</span>';
-        const recheck = r.status === 'pending'
-          ? '<button class="mini" data-recheck="' + r.id + '">Re-check</button>' : '';
-        return '<tr><td>' + when(r.createdAt) + '</td>' +
-          '<td>' + kes(r.amount) + '</td>' +
-          '<td>' + (r.method === 'mpesa' ? 'M-Pesa' : 'Card') + '</td>' +
-          '<td>' + chip + (r.failureReason ? '<div class="reason">' + r.failureReason + '</div>' : '') + '</td>' +
-          '<td>' + (r.giverEmail || '<span class="muted">guest</span>') + '</td>' +
-          '<td class="muted">' + (r.reference || '—') + '</td>' +
-          '<td>' + recheck + '</td></tr>';
-      }).join('') || '<tr><td colspan="7" class="muted">No gifts yet.</td></tr>';
-      $('donUpdated').textContent = 'updated ' + new Date().toLocaleTimeString();
-
-      $('usersTable').querySelector('tbody').innerHTML = users.map((u) =>
-        '<tr><td>' + when(u.createdAt) + '</td><td>' + u.name + '</td><td>' + u.email + '</td>' +
-        '<td>' + u.role + '</td><td>' + u.gifts + '</td><td>' + kes(u.givenCents) + '</td></tr>',
-      ).join('') || '<tr><td colspan="6" class="muted">No accounts yet.</td></tr>';
-    } catch (error) {
-      if (error.message !== 'auth') $('donUpdated').textContent = '⚠ ' + error.message;
-    }
-  }
-
-  document.addEventListener('click', async (event) => {
-    const id = event.target?.dataset?.recheck;
-    if (!id) return;
-    event.target.disabled = true;
-    try {
-      await api('/admin/donations/' + id + '/recheck', { method: 'POST' });
-      await loadAll();
-    } catch (error) { event.target.disabled = false; }
+/* ====== api ====== */
+async function api(path, options) {
+  const res = await fetch('/api/v1' + path, {
+    ...(options || {}),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
   });
-  $('loginBtn').addEventListener('click', async () => {
-    token = $('token').value.trim();
-    if (!token) return ($('loginErr').textContent = 'Paste the admin token first.');
-    localStorage.setItem('boh-admin-token', token);
-    try { await api('/admin/overview'); showDash(); }
-    catch (error) { if (error.message !== 'auth') $('loginErr').textContent = 'Token rejected: ' + error.message; }
-  });
-  $('token').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
-  $('refreshBtn').addEventListener('click', loadAll);
-  $('logoutBtn').addEventListener('click', () => showLogin());
-  if (token) api('/admin/overview').then(showDash).catch(() => {});
+  if (res.status === 401) { showLogin('Please sign in again.'); throw new Error('auth'); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || ('HTTP ' + res.status));
+  return body;
+}
+
+/* ====== login / shell ====== */
+function showLogin(message) {
+  localStorage.removeItem('boh-studio-token');
+  localStorage.removeItem('boh-studio-me');
+  token = ''; me = null;
+  $('loginErr').textContent = message || '';
+  $('login').style.display = '';
+  $('dash').style.display = 'none';
+  $('topbar').style.display = 'none';
+  $('tabs').style.display = 'none';
+}
+function showDash() {
+  $('login').style.display = 'none';
+  $('dash').style.display = '';
+  $('topbar').style.display = 'flex';
+  $('whoami').textContent = `${me.name} · ${me.role}` + (isAdmin() ? '' : ' · editorial workspace');
+  document.querySelectorAll('.adminOnly').forEach((el) => { el.style.display = isAdmin() ? '' : 'none'; });
+  document.querySelectorAll('.adminWrap, .adminWrap2').forEach((el) => { el.style.display = isAdmin() ? '' : 'none'; });
+  $('tabs').style.display = 'flex';
+  buildTabs();
+  activate(isAdmin() ? 'overview' : 'devotions');
+}
+function buildTabs() {
+  const tabs = [];
+  if (isAdmin()) tabs.push(['overview', 'Overview']);
+  tabs.push(['devotions', 'Devotions'], ['inspirations', 'Inspirations']);
+  if (isAdmin()) tabs.push(['people', 'People'], ['finances', 'Finances'], ['ai', 'AI access'], ['broadcasts', 'WhatsApp'], ['audit', 'Audit']);
+  $('tabs').innerHTML = tabs.map(([id, label], i) =>
+    `<button data-tab="${id}"${i === 0 ? ' class="active"' : ''}>${label}</button>`).join('');
+}
+function activate(id) {
+  document.querySelectorAll('.sec').forEach((el) => { el.style.display = el.id === 'sec-' + id ? '' : 'none'; });
+  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+  const loaders = {
+    overview: loadOverview, devotions: loadDevotions, inspirations: loadInspirations,
+    people: loadPeople, finances: () => loadDonations(true), ai: loadAi,
+    broadcasts: loadWhatsapp, audit: loadAudit,
+  };
+  (loaders[id] || (() => {}))();
+}
+
+/* ====== overview ====== */
+async function loadOverview() {
+  try {
+    const [ov, wa] = await Promise.all([api('/admin/overview'), api('/studio/whatsapp')]);
+    const d = ov.donations, c = ov.content;
+    const card = (k, v, cls, s) => `<div class="card"><div class="k">${k}</div><div class="v ${cls || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+    $('cards').innerHTML =
+      card('Confirmed · all time', kes(d.success.cents), 'green', `${d.success.count} gift(s)`) +
+      card('Confirmed · today', kes(d.today.cents), 'green', `${d.today.count} gift(s)`) +
+      card('Confirmed · 7 days', kes(d.last7days.cents), 'gold', `${d.last7days.count} gift(s)`) +
+      card('Pending', d.pending.count, '', 'awaiting provider') +
+      card('Not completed', d.failed.count, '', `${d.reversed.count} reversed`) +
+      card('People', c.users, '', `${c.devotionals} devotionals · ${c.notes} notes`) +
+      card('WhatsApp', wa.configured ? 'Connected' : 'Not set up', wa.configured ? 'green' : '',
+        `${(wa.items || []).filter((i) => i.status === 'sent').length} sent · ${(wa.items || []).filter((i) => i.status === 'queued').length} queued`);
+  } catch (e) { if (e.message !== 'auth') $('cards').innerHTML = `<div class="card"><div class="err">⚠ ${esc(e.message)}</div></div>`; }
+}
+
+/* ====== devotions ====== */
+function fillBooks() {
+  $('devBook').innerHTML = BOOKS.map((name, i) => `<option value="${i + 1}">${i + 1}. ${name}</option>`).join('');
+  $('devBook').value = '19';
+}
+function defaultPublishAt() {
+  const d = new Date(Date.now() + 24 * 3600 * 1000);
+  d.setUTCHours(2, 0, 0, 0); // 05:00 East Africa Time
+  return d.toISOString().slice(0, 16);
+}
+async function loadDevotions() {
+  const status = $('devStatus').value;
+  const q = $('devQ').value.trim();
+  try {
+    const data = await api(`/studio/devotionals?limit=50${status ? `&status=${status}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+    $('devTable').querySelector('tbody').innerHTML = data.items.map((r) => {
+      const ref = `${BOOKS[(r.bookId || 1) - 1]} ${r.chapter}:${r.verseStart}${r.verseEnd > r.verseStart ? '-' + r.verseEnd : ''}`;
+      return `<tr><td>${esc(r.en?.title || r.sw?.title || '(untitled)')}<div class="reason">${esc(ref)} · ${esc(r.category || '')}</div></td>` +
+        `<td><span class="chip ${r.status}">${r.status}</span></td>` +
+        `<td>${r.publishAt ? when(r.publishAt) : '—'}</td><td>${when(r.updatedAt || r.publishAt)}</td>` +
+        `<td><button class="mini" data-edit="${r.id}">Open</button></td></tr>`;
+    }).join('') || '<tr><td colspan="5" class="muted">Nothing here yet.</td></tr>';
+  } catch (e) { if (e.message !== 'auth') $('devMsg').textContent = '⚠ ' + e.message; }
+}
+function devFormFrom(row) {
+  for (const lang of ['en', 'sw']) for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
+    $(`${lang}_${f}`).value = row?.[lang]?.[f] || '';
+  $('devBook').value = String(row?.bookId || 19);
+  $('devChapter').value = row?.chapter || 23;
+  $('devVerseStart').value = row?.verseStart || 1;
+  $('devVerseEnd').value = row?.verseEnd || 6;
+  $('devCategory').value = row?.category || '';
+  $('devMinutes').value = row?.minutes || 5;
+  $('devTheme').value = '';
+}
+function devFormPayload() {
+  const en = {}, sw = {};
+  for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question']) { en[f] = $(`en_${f}`).value; sw[f] = $(`sw_${f}`).value; }
+  return { en, sw, bookId: Number($('devBook').value), chapter: Number($('devChapter').value),
+    verseStart: Number($('devVerseStart').value), verseEnd: Number($('devVerseEnd').value),
+    category: $('devCategory').value, minutes: Number($('devMinutes').value) };
+}
+function openDevEditor(row) {
+  devRow = row || null; devEditingId = row?.id || null;
+  $('devEditorTitle').textContent = row ? `Edit · ${row.en?.title || row.id.slice(0, 8)}` : 'New devotion';
+  $('devState').textContent = row ? `status: ${row.status}` : '';
+  $('devPublishAt').value = defaultPublishAt();
+  $('devErr').textContent = '';
+  devFormFrom(row);
+  $('devEditor').style.display = '';
+  $('devEditor').scrollIntoView({ behavior: 'smooth' });
+}
+async function devGenerate() {
+  const btn = $('devGenerate'); btn.disabled = true; btn.textContent = '✦ Writing…';
+  $('devErr').textContent = '';
+  try {
+    const data = await api('/studio/devotionals/generate', { method: 'POST', body: JSON.stringify({
+      bookId: Number($('devBook').value), chapter: Number($('devChapter').value),
+      verseStart: Number($('devVerseStart').value), verseEnd: Number($('devVerseEnd').value),
+      category: $('devCategory').value, theme: $('devTheme').value }) });
+    for (const lang of ['en', 'sw']) for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
+      $(`${lang}_${f}`).value = data.draft[lang][f];
+    $('devState').textContent = 'AI draft ready — review every line before saving.';
+  } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+  finally { btn.disabled = false; btn.textContent = '✦ Generate draft with AI'; }
+}
+async function devSave() {
+  $('devErr').textContent = '';
+  try {
+    const payload = devFormPayload();
+    if (devEditingId) await api('/studio/devotionals/' + devEditingId, { method: 'PUT', body: JSON.stringify(payload) });
+    else { const created = await api('/studio/devotionals', { method: 'POST', body: JSON.stringify(payload) }); devEditingId = created.id; devRow = created; }
+    $('devMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
+    await loadDevotions();
+  } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+}
+async function devAction(kind) {
+  if (!devEditingId) { $('devErr').textContent = 'Save the draft first.'; return; }
+  $('devErr').textContent = '';
+  try {
+    if (kind === 'submit') await api(`/studio/devotionals/${devEditingId}/submit`, { method: 'POST', body: '{}' });
+    if (kind === 'publish') await api(`/studio/devotionals/${devEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('devPublishAt').value).toISOString() }) });
+    if (kind === 'unpublish') await api(`/studio/devotionals/${devEditingId}/unpublish`, { method: 'POST', body: '{}' });
+    $('devMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
+    await loadDevotions();
+  } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
+}
+
+/* ====== inspirations ====== */
+async function loadInspirations() {
+  try {
+    const data = await api('/studio/inspirations?limit=50');
+    $('insTable').querySelector('tbody').innerHTML = data.items.map((r) =>
+      `<tr><td>${esc(r.title || r.titleSw)}<div class="reason">${esc(r.category || '')}</div></td>` +
+      `<td><span class="chip ${r.status}">${r.status}</span></td>` +
+      `<td>${r.publishAt ? when(r.publishAt) : '—'}</td>` +
+      `<td class="reason" style="max-width:220px; overflow-wrap:anywhere">${esc(r.url)}</td>` +
+      `<td><button class="mini" data-insedit="${r.id}">Open</button></td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">Nothing here yet.</td></tr>';
+    window.__insRows = Object.fromEntries(data.items.map((r) => [r.id, r]));
+  } catch (e) { if (e.message !== 'auth') $('insMsg').textContent = '⚠ ' + e.message; }
+}
+function openInsEditor(row) {
+  insRow = row || null; insEditingId = row?.id || null;
+  $('insEditorTitle').textContent = row ? 'Edit inspiration' : 'New inspiration';
+  $('insState').textContent = row ? `status: ${row.status}` : '';
+  $('insPublishAt').value = defaultPublishAt();
+  $('insErr').textContent = '';
+  $('ins_title').value = row?.title || ''; $('ins_titleSw').value = row?.titleSw || '';
+  $('ins_description').value = row?.description || ''; $('ins_descriptionSw').value = row?.descriptionSw || '';
+  $('ins_url').value = row?.url || ''; $('ins_category').value = row?.category || '';
+  $('insEditor').style.display = '';
+  $('insEditor').scrollIntoView({ behavior: 'smooth' });
+}
+async function insSave() {
+  $('insErr').textContent = '';
+  const payload = { title: $('ins_title').value, titleSw: $('ins_titleSw').value,
+    description: $('ins_description').value, descriptionSw: $('ins_descriptionSw').value,
+    url: $('ins_url').value.trim(), category: $('ins_category').value };
+  try {
+    if (insEditingId) await api('/studio/inspirations/' + insEditingId, { method: 'PUT', body: JSON.stringify(payload) });
+    else { const created = await api('/studio/inspirations', { method: 'POST', body: JSON.stringify(payload) }); insEditingId = created.id; }
+    $('insMsg').textContent = 'Saved ' + new Date().toLocaleTimeString();
+    await loadInspirations();
+  } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+}
+async function insAction(kind) {
+  if (!insEditingId) { $('insErr').textContent = 'Save the draft first.'; return; }
+  $('insErr').textContent = '';
+  try {
+    if (kind === 'submit') await api(`/studio/inspirations/${insEditingId}/submit`, { method: 'POST', body: '{}' });
+    if (kind === 'publish') await api(`/studio/inspirations/${insEditingId}/publish`, { method: 'POST', body: JSON.stringify({ publishAt: new Date($('insPublishAt').value).toISOString() }) });
+    if (kind === 'unpublish') await api(`/studio/inspirations/${insEditingId}/unpublish`, { method: 'POST', body: '{}' });
+    if (kind === 'delete') await api('/studio/inspirations/' + insEditingId, { method: 'DELETE' });
+    $('insMsg').textContent = kind === 'publish' ? 'Published — WhatsApp broadcast queued.' : 'Done.';
+    if (kind === 'delete') { $('insEditor').style.display = 'none'; insEditingId = null; }
+    await loadInspirations();
+  } catch (e) { if (e.message !== 'auth') $('insErr').textContent = '⚠ ' + e.message; }
+}
+
+/* ====== people ====== */
+async function loadPeople() {
+  try {
+    const data = await api('/studio/accounts');
+    $('peopleTable').querySelector('tbody').innerHTML = data.items.map((r) =>
+      `<tr><td>${when(r.createdAt)}</td><td>${esc(r.name)}</td><td>${esc(r.email)}</td>` +
+      `<td><select data-rolefor="${r.id}" ${r.id === me.id ? 'disabled' : ''}>` +
+      ['user', 'editor', 'admin'].map((role) => `<option${r.role === role ? ' selected' : ''}>${role}</option>`).join('') +
+      `</select></td><td>${r.id === me.id ? '<span class="muted">you</span>' : ''}</td></tr>`).join('');
+  } catch (e) { if (e.message !== 'auth') $('peopleMsg').textContent = '⚠ ' + e.message; }
+}
+async function setRole(select) {
+  const id = select.dataset.rolefor;
+  try { await api(`/studio/accounts/${id}/role`, { method: 'PUT', body: JSON.stringify({ role: select.value }) });
+    $('peopleMsg').textContent = 'Role updated ' + new Date().toLocaleTimeString();
+  } catch (e) { if (e.message !== 'auth') { $('peopleMsg').textContent = '⚠ ' + e.message; loadPeople(); } }
+}
+
+/* ====== finances ====== */
+async function loadDonations(reset) {
+  if (reset) { donPage = 1; donItems = []; }
+  try {
+    const status = $('donStatus').value;
+    const data = await api(`/studio/donations?page=${donPage}&limit=50${status ? `&status=${status}` : ''}`);
+    if (reset) donItems = data.items; else donItems = donItems.concat(data.items);
+    const totals = data.totals || {};
+    const card = (k, v, cls, s) => `<div class="card"><div class="k">${k}</div><div class="v ${cls || ''}">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+    $('donTotals').innerHTML =
+      card('Confirmed', kes(totals.success?.amount || 0), 'green', `${totals.success?.count || 0} gift(s)`) +
+      card('Pending', kes(totals.pending?.amount || 0), '', `${totals.pending?.count || 0} waiting`) +
+      card('Not completed', kes(totals.failed?.amount || 0), '', `${totals.failed?.count || 0} failed`) +
+      card('Reversed', kes(totals.reversed?.amount || 0), 'red', `${totals.reversed?.count || 0} reversed`);
+    $('donTable').querySelector('tbody').innerHTML = donItems.map((r) =>
+      `<tr><td>${when(r.createdAt)}</td><td>${kes(r.amount)}</td><td>${r.method === 'mpesa' ? 'M-Pesa' : 'Card'}</td>` +
+      `<td><span class="chip ${r.status}">${r.status}</span>${r.failureReason ? `<div class="reason">${esc(r.failureReason)}</div>` : ''}</td>` +
+      `<td>${esc(r.email || 'guest')}</td><td class="muted">${esc(r.reference || '—')}</td></tr>`).join('')
+      || '<tr><td colspan="6" class="muted">No gifts yet.</td></tr>';
+    $('donPage').textContent = `page ${data.page} · ${data.total} total`;
+    $('donMore').disabled = !data.hasMore;
+  } catch (e) { if (e.message !== 'auth') $('donPage').textContent = '⚠ ' + e.message; }
+}
+function exportCsv() {
+  const head = 'created_at,amount,currency,method,status,email,reference\n';
+  const rows = donItems.map((r) => [r.createdAt, r.amount, r.currency, r.method, r.status, r.email || '', r.reference || '']
+    .map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+  const url = URL.createObjectURL(new Blob([head + rows], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'beacon-gifts.csv'; a.click(); URL.revokeObjectURL(url);
+}
+
+/* ====== ai access ====== */
+async function loadAi() {
+  try {
+    const [usage, ent] = await Promise.all([api('/studio/ai/usage'), api('/studio/ai/entitlements')]);
+    $('aiUsageTable').querySelector('tbody').innerHTML = usage.items.map((r) =>
+      `<tr><td>${esc(r.day)}</td><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${r.attempts}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="muted">No AI usage yet.</td></tr>';
+    $('aiEntTable').querySelector('tbody').innerHTML = ent.items.map((r) =>
+      `<tr><td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${r.paidUntil ? when(r.paidUntil) : '<span class="muted">none</span>'}</td>` +
+      `<td>${esc(r.note || '')}</td><td><button class="mini danger" data-revoke="${esc(r.email)}">Revoke</button></td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">No entitlements yet.</td></tr>';
+    window.__aiEnts = ent.items;
+  } catch (e) { if (e.message !== 'auth') $('aiMsg').textContent = '⚠ ' + e.message; }
+}
+async function grantAi() {
+  const email = $('aiEntEmail').value.trim();
+  const until = $('aiEntUntil').value ? new Date($('aiEntUntil').value).toISOString() : null;
+  $('aiMsg').textContent = '';
+  try {
+    const target = (window.__aiEnts || []).find((r) => r.email === email);
+    if (!target) throw new Error('Pick a person who already appears in the list (grant from their row context).');
+    await api('/studio/ai/entitlements/' + target.userId, { method: 'PUT', body: JSON.stringify({ paidUntil: until, note: $('aiEntNote').value }) });
+    $('aiMsg').textContent = 'Entitlement saved.'; await loadAi();
+  } catch (e) { if (e.message !== 'auth') $('aiMsg').textContent = '⚠ ' + e.message; }
+}
+async function revokeAi(email) {
+  try {
+    const target = (window.__aiEnts || []).find((r) => r.email === email);
+    if (!target) return;
+    await api('/studio/ai/entitlements/' + target.userId, { method: 'PUT', body: JSON.stringify({ paidUntil: null, note: 'revoked' }) });
+    $('aiMsg').textContent = 'Revoked.'; await loadAi();
+  } catch (e) { if (e.message !== 'auth') $('aiMsg').textContent = '⚠ ' + e.message; }
+}
+
+/* ====== whatsapp ====== */
+async function loadWhatsapp() {
+  try {
+    const data = await api('/studio/whatsapp');
+    $('waConfig').innerHTML = data.configured
+      ? 'Gateway connected. New publishes are delivered to the group automatically (a retry runs every minute).'
+      : 'Gateway not set up yet — publishes are <b>queued but not sent</b>. Set <code>WHATSAPP_WEBHOOK_URL</code>, <code>WHATSAPP_API_TOKEN</code> and <code>WHATSAPP_GROUP_JID</code> in the server <code>.env</code> (see the deploy notes).';
+    $('waTable').querySelector('tbody').innerHTML = data.items.map((r) =>
+      `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td><span class="chip ${r.status}">${r.status}</span></td>` +
+      `<td>${r.attempts}</td><td class="reason">${esc(r.error || '')}</td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">No broadcasts queued yet.</td></tr>';
+  } catch (e) { if (e.message !== 'auth') $('waMsg').textContent = '⚠ ' + e.message; }
+}
+async function waFlush() {
+  try { const r = await api('/studio/whatsapp/flush', { method: 'POST', body: '{}' });
+    $('waMsg').textContent = r.tried ? `Attempted ${r.tried}, sent ${r.sent}.` : 'Nothing to send (or gateway not configured).';
+    await loadWhatsapp();
+  } catch (e) { if (e.message !== 'auth') $('waMsg').textContent = '⚠ ' + e.message; }
+}
+
+/* ====== audit ====== */
+async function loadAudit() {
+  try {
+    const data = await api('/studio/audit');
+    $('auditTable').querySelector('tbody').innerHTML = data.items.map((r) =>
+      `<tr><td>${when(r.createdAt)}</td><td>${esc(r.actor)}</td><td><code>${esc(r.action)}</code></td>` +
+      `<td class="reason">${esc(r.target || '')}</td><td class="reason">${esc(JSON.stringify(r.details || ''))}</td></tr>`).join('');
+  } catch (e) { if (e.message !== 'auth') loadOverview(); }
+}
+
+/* ====== events ====== */
+$('loginBtn').addEventListener('click', async () => {
+  $('loginErr').textContent = '';
+  try {
+    const data = await api('/auth/login', { method: 'POST', body: JSON.stringify({ email: $('email').value.trim(), password: $('password').value }) });
+    if (!['admin', 'editor'].includes(data.user.role)) { $('loginErr').textContent = 'This account is not part of the editorial team.'; return; }
+    token = data.token; me = data.user;
+    localStorage.setItem('boh-studio-token', token);
+    localStorage.setItem('boh-studio-me', JSON.stringify(me));
+    showDash();
+  } catch (e) { $('loginErr').textContent = e.message === 'auth' ? '' : e.message; }
+});
+$('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
+$('logoutBtn').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST', body: '{}' }); } catch {} showLogin(); });
+$('tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) activate(e.target.dataset.tab); });
+
+$('devStatus').addEventListener('change', loadDevotions);
+$('devRefresh').addEventListener('click', loadDevotions);
+$('devQ').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadDevotions(); });
+$('devNew').addEventListener('click', () => openDevEditor(null));
+$('devClose').addEventListener('click', () => { $('devEditor').style.display = 'none'; });
+$('devGenerate').addEventListener('click', devGenerate);
+$('devSave').addEventListener('click', devSave);
+$('devSubmit').addEventListener('click', () => devAction('submit'));
+$('devPublish').addEventListener('click', () => devAction('publish'));
+$('devUnpublish').addEventListener('click', () => devAction('unpublish'));
+$('devAutofill').addEventListener('click', async () => {
+  $('devMsg').textContent = "Generating tomorrow's devotion…";
+  try { const r = await api('/studio/devotionals/autofill', { method: 'POST', body: '{}' });
+    $('devMsg').textContent = r.created ? 'Draft for tomorrow created (status: review). Open it to review and publish.' : `Nothing to do — ${r.reason || r.status}.`;
+    await loadDevotions();
+  } catch (e) { if (e.message !== 'auth') $('devMsg').textContent = '⚠ ' + e.message; }
+});
+$('devTable').addEventListener('click', (e) => {
+  const id = e.target?.dataset?.edit;
+  if (!id) return;
+  api('/studio/devotionals/' + id).then(openDevEditor).catch((err) => { if (err.message !== 'auth') $('devMsg').textContent = '⚠ ' + err.message; });
+});
+
+$('insNew').addEventListener('click', () => openInsEditor(null));
+$('insClose').addEventListener('click', () => { $('insEditor').style.display = 'none'; });
+$('insSave').addEventListener('click', insSave);
+$('insSubmit').addEventListener('click', () => insAction('submit'));
+$('insPublish').addEventListener('click', () => insAction('publish'));
+$('insUnpublish').addEventListener('click', () => insAction('unpublish'));
+$('insDelete').addEventListener('click', () => insAction('delete'));
+$('insTable').addEventListener('click', (e) => {
+  const id = e.target?.dataset?.insedit;
+  if (id && window.__insRows?.[id]) openInsEditor(window.__insRows[id]);
+});
+
+$('peopleTable').addEventListener('change', (e) => { if (e.target?.dataset?.rolefor) setRole(e.target); });
+$('donStatus').addEventListener('change', () => loadDonations(true));
+$('donRefresh').addEventListener('click', () => loadDonations(true));
+$('donMore').addEventListener('click', () => { donPage += 1; loadDonations(false); });
+$('donCsv').addEventListener('click', exportCsv);
+$('aiEntSave').addEventListener('click', grantAi);
+$('aiEntTable').addEventListener('click', (e) => { if (e.target?.dataset?.revoke) revokeAi(e.target.dataset.revoke); });
+$('waFlush').addEventListener('click', waFlush);
+
+fillBooks();
+if (token && me) api('/auth/me').then((user) => { me = user; localStorage.setItem('boh-studio-me', JSON.stringify(me)); showDash(); }).catch(() => {});
 </script>
 </body>
 </html>

@@ -133,3 +133,16 @@ CREATE TABLE IF NOT EXISTS audit_log (
   created_at VARCHAR(40) NOT NULL,
   INDEX idx_audit_time (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS whatsapp_queue (
+  id VARCHAR(64) PRIMARY KEY,
+  kind VARCHAR(40) NOT NULL,
+  target VARCHAR(200) NOT NULL,
+  text TEXT NOT NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'queued',
+  attempts INT NOT NULL DEFAULT 0,
+  error TEXT NULL,
+  dedupe_key VARCHAR(120) UNIQUE NULL,
+  created_at VARCHAR(40) NOT NULL,
+  sent_at VARCHAR(40) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

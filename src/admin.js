@@ -1,8 +1,8 @@
-// Admin API — read-only ministry dashboard + payment re-checks.
-// Auth is a single shared secret in ADMIN_TOKEN (server .env), sent as
-// `Authorization: Bearer <token>` from the /admin dashboard page. The page is
-// served by the same origin, so no CORS is involved; keep the token in the
-// browser only (localStorage) and rotate it if a device is lost.
+// Admin API — overview, payment re-checks. Reached two ways: the ops shared
+// secret in ADMIN_TOKEN (`Authorization: Bearer <token>`, for scripts and the
+// owner's fallback), or a normal studio session of an administrator (the
+// /admin dashboard signs in with email + password). Editors do not qualify —
+// their workspace is limited to editorial content.
 import { Router } from 'express';
 import { timingSafeEqual } from 'node:crypto';
 import { query } from './db.js';
@@ -15,6 +15,8 @@ function adminSecret() {
 }
 
 function requireAdmin(req, _res, next) {
+  // Signed-in administrator (session cookie or Bearer session token).
+  if (req.user?.role === 'admin') return next();
   const secret = adminSecret();
   if (!secret) return next(new ApiError(404, 'This endpoint does not exist.', 'NOT_FOUND'));
   const header = (req.headers.authorization || '').toString();

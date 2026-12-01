@@ -65,6 +65,20 @@ const env = {
   // Shared secret for the ministry admin dashboard (/admin). Left empty, the
   // admin endpoints answer 404 so they never reveal that they exist.
   adminToken: get('ADMIN_TOKEN') || '',
+
+  // Daily autofill cron (POST /api/v1/studio/devotionals/autofill with the
+  // x-cron-secret header). Empty disables the cron path; admins can still call
+  // it from the dashboard.
+  cronSecret: get('CRON_SECRET') || '',
+
+  // WhatsApp broadcast gateway. Meta's Cloud API cannot post to normal
+  // groups, so publishes go through a webhook gateway (hosted service or a
+  // self-hosted bridge). Unset = broadcasts are queued but never sent.
+  whatsapp: {
+    webhookUrl: (get('WHATSAPP_WEBHOOK_URL') || '').trim(),
+    apiToken: get('WHATSAPP_API_TOKEN') || '',
+    groupJid: (get('WHATSAPP_GROUP_JID') || '').trim(),
+  },
 };
 
 export const config = env;

@@ -7,6 +7,8 @@ import { Router } from 'express';
 import { exec, query } from './db.js';
 import { config } from './config.js';
 import { requireRole } from './auth.js';
+import { generateDevotionalDraft } from './devotional-ai.js';
+import { devotionalBroadcast, inspirationBroadcast, queueWhatsapp } from './whatsapp.js';
 import {
   ApiError,
   asyncHandler,
@@ -21,7 +23,93 @@ import {
   uuid,
 } from './util.js';
 
+// Curated rotation for the daily autofill (cPanel cron / dashboard button):
+// well-known, pastoral passages cycling by day of year.
+const AUTOFILL_PASSAGES = [
+  { bookId: 19, chapter: 23, verseStart: 1, verseEnd: 6 },
+  { bookId: 43, chapter: 15, verseStart: 1, verseEnd: 8 },
+  { bookId: 40, chapter: 6, verseStart: 25, verseEnd: 34 },
+  { bookId: 50, chapter: 4, verseStart: 4, verseEnd: 9 },
+  { bookId: 23, chapter: 41, verseStart: 10, verseEnd: 13 },
+  { bookId: 45, chapter: 8, verseStart: 28, verseEnd: 39 },
+  { bookId: 19, chapter: 46, verseStart: 1, verseEnd: 7 },
+  { bookId: 43, chapter: 14, verseStart: 1, verseEnd: 6 },
+  { bookId: 20, chapter: 3, verseStart: 5, verseEnd: 8 },
+  { bookId: 47, chapter: 4, verseStart: 16, verseEnd: 18 },
+  { bookId: 19, chapter: 91, verseStart: 1, verseEnd: 6 },
+  { bookId: 24, chapter: 29, verseStart: 11, verseEnd: 13 },
+  { bookId: 40, chapter: 11, verseStart: 28, verseEnd: 30 },
+  { bookId: 49, chapter: 2, verseStart: 4, verseEnd: 10 },
+  { bookId: 6, chapter: 1, verseStart: 7, verseEnd: 9 },
+  { bookId: 25, chapter: 3, verseStart: 22, verseEnd: 26 },
+];
+
+// Tomorrow's publication slot: 05:00 East Africa Time (02:00 UTC), ISO string
+// matching how publish_at is stored everywhere else.
+function tomorrowSlot() {
+  const day = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  const y = day.getUTCFullYear();
+  const m = String(day.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(day.getUTCDate()).padStart(2, '0');
+  return { iso: `${y}-${m}-${d}T02:00:00.000Z`, dayStart: `${y}-${m}-${d}`, day: y * 10000 + Number(m) * 100 + Number(d) };
+}
+
 export const studioRouter = Router();
+
+// --- Daily autofill: make sure tomorrow has a devotion in the pipeline.
+// Registered BEFORE the editor-level guard so cPanel cron can call it with
+// x-cron-secret; administrators can also call it from the dashboard. ---
+studioRouter.post(
+  '/devotionals/autofill',
+  asyncHandler(async (req, res) => {
+    const cronOk =
+      config.cronSecret &&
+      (req.headers['x-cron-secret'] || '').toString() === config.cronSecret;
+    const adminOk = req.user?.role === 'admin';
+    if (!cronOk && !adminOk)
+      throw new ApiError(401, 'Autofill needs an administrator or the cron secret.', 'AUTH_REQUIRED');
+
+    const slot = tomorrowSlot();
+    const existing = await query(
+      `SELECT id, status FROM devotionals
+        WHERE publish_at >= ? AND publish_at < ?
+        LIMIT 1`,
+      [slot.dayStart, `${slot.dayStart}T23:59:59.999Z`],
+    );
+    const upcoming = await query(
+      `SELECT id FROM devotionals WHERE status IN ('draft','review') AND publish_at IS NOT NULL LIMIT 1`,
+    );
+    if (existing.length) {
+      return res.json({ ok: true, created: false, reason: 'already scheduled', status: existing[0].status });
+    }
+    if (upcoming.length) {
+      return res.json({ ok: true, created: false, reason: 'a draft/review devotion is already waiting', status: 'review' });
+    }
+
+    const passage = AUTOFILL_PASSAGES[slot.day % AUTOFILL_PASSAGES.length];
+    let draft;
+    try {
+      draft = await generateDevotionalDraft({ ...passage, category: 'Daily walk' });
+    } catch (error) {
+      throw new ApiError(502, `The AI writer could not complete the draft (${String(error?.message || error).slice(0, 80)}). Try again in a moment.`, 'GENERATION_FAILED');
+    }
+    const id = uuid();
+    const now = nowIso();
+    await exec(
+      `INSERT INTO devotionals (id, category, book_id, chapter, verse_start, verse_end, minutes,
+        title_en, subtitle_en, reflection_en, application_en, prayer_en, question_en,
+        title_sw, subtitle_sw, reflection_sw, application_sw, prayer_sw, question_sw,
+        status, publish_at, created_by, created_at, updated_at)
+       VALUES (?, 'Daily walk', ?, ?, ?, ?, 5, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'review', ?, NULL, ?, ?)`,
+      [id, passage.bookId, passage.chapter, passage.verseStart, passage.verseEnd,
+        draft.en.title, draft.en.subtitle, draft.en.reflection, draft.en.application, draft.en.prayer, draft.en.question,
+        draft.sw.title, draft.sw.subtitle, draft.sw.reflection, draft.sw.application, draft.sw.prayer, draft.sw.question,
+        slot.iso, now, now],
+    );
+    if (adminOk) await audit(req.user.id, 'devotional.autofill', id, { publishAt: slot.iso });
+    res.json({ ok: true, created: true, id, publishAt: slot.iso, status: 'review' });
+  }),
+);
 
 studioRouter.use(requireRole('editor'));
 
@@ -206,7 +294,32 @@ studioRouter.post(
       ['published', publishAt, req.user.id, req.user.id, nowIso(), record.id],
     );
     await audit(req.user.id, 'devotional.publish', record.id, { publishAt });
+    // Tell the WhatsApp group (queued; only sent when a gateway is configured).
+    await queueWhatsapp('devotional', devotionalBroadcast(record), `${record.id}:${publishAt}`);
     res.json({ ok: true, status: 'published', publishAt });
+  }),
+);
+
+// --- AI drafting: generate a bilingual devotional for review (never saved
+// directly; the editor reviews, edits and posts it through the normal flow) ---
+studioRouter.post(
+  '/devotionals/generate',
+  asyncHandler(async (req, res) => {
+    const input = {
+      bookId: clampInt(req.body?.bookId, 1, 66, 19),
+      chapter: clampInt(req.body?.chapter, 1, 150, 23),
+      verseStart: clampInt(req.body?.verseStart, 1, 176, 1),
+      verseEnd: clampInt(req.body?.verseEnd, 1, 176, 1),
+      category: cleanText(req.body?.category, 60),
+      theme: cleanText(req.body?.theme, 300),
+    };
+    if (input.verseEnd < input.verseStart) input.verseEnd = input.verseStart;
+    try {
+      const draft = await generateDevotionalDraft(input);
+      res.json({ ok: true, draft, input });
+    } catch (error) {
+      throw new ApiError(502, `The AI writer could not complete the draft (${String(error?.message || error).slice(0, 80)}). Try again in a moment.`, 'GENERATION_FAILED');
+    }
   }),
 );
 
@@ -335,7 +448,24 @@ studioRouter.post(
       ['published', publishAt, nowIso(), req.params.id],
     );
     await audit(req.user.id, 'inspiration.publish', req.params.id, { publishAt });
+    const fresh = await query('SELECT * FROM inspirations WHERE id = ?', [req.params.id]);
+    await queueWhatsapp('inspiration', inspirationBroadcast(fresh[0]), `${req.params.id}:${publishAt}`);
     res.json({ ok: true, status: 'published', publishAt });
+  }),
+);
+
+studioRouter.post(
+  '/inspirations/:id/unpublish',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT * FROM inspirations WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That inspiration was not found.', 'NOT_FOUND');
+    await exec(
+      'UPDATE inspirations SET status = ?, publish_at = NULL, updated_at = ? WHERE id = ?',
+      ['draft', nowIso(), req.params.id],
+    );
+    await audit(req.user.id, 'inspiration.unpublish', req.params.id);
+    res.json({ ok: true, status: 'draft' });
   }),
 );
 
