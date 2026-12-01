@@ -324,12 +324,13 @@ async function confirmMpesa(donation) {
       signal: AbortSignal.timeout(15000),
     });
     const payload = await response.json().catch(() => ({}));
-    // Daraja reports a request still in progress either as an API error
-    // (errorCode 500.001.1001, no ResultCode) or with a ResultDesc saying it
-    // is processing. Neither is an outcome: stay pending and check again.
-    const desc = String(payload?.ResultDesc ?? '').toLowerCase();
-    if (payload?.errorCode || desc.includes('processing')) return donation;
     const resultCode = Number(payload?.ResultCode);
+    const desc = String(payload?.ResultDesc ?? '').toLowerCase();
+    // Daraja reports a request still in progress as an API error
+    // (errorCode 500.001.1001), as ResultCode 4999 ("still under processing",
+    // verified live against the sandbox), or with a ResultDesc saying
+    // processing. None is an outcome: stay pending and check again.
+    if (payload?.errorCode || resultCode === 4999 || desc.includes('processing')) return donation;
     if (Number.isNaN(resultCode)) return donation; // stay pending on unreadable replies
     if (resultCode === 0) {
       await finalizeDonation(donation.id, 'success', donation.reference ?? donation.provider_ref, null);
