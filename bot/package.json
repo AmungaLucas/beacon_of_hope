@@ -1,0 +1,16 @@
+{
+  "name": "boh-whatsapp-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Beacon of Hope WhatsApp group bot (Baileys): queued broadcasts + scheduled daily devotions",
+  "scripts": {
+    "start": "node bot.mjs"
+  },
+  "dependencies": {
+    "@hapi/boom": "^10.0.1",
+    "baileys": "^7.0.0",
+    "mysql2": "^3.11.0",
+    "qrcode": "^1.5.4"
+  }
+}
