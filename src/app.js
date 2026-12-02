@@ -13,6 +13,9 @@ import { adminRouter } from './admin.js';
 import { config } from './config.js';
 import { ApiError } from './util.js';
 import { fileURLToPath } from 'node:url';
+import { join as joinPath } from 'node:path';
+import { homedir } from 'node:os';
+import { statSync } from 'node:fs';
 
 function corsMiddleware(req, res, next) {
   const origin = req.headers.origin;
@@ -65,6 +68,19 @@ export async function createApp() {
   // authenticate with the ADMIN_TOKEN held in the server environment.
   app.get(['/admin', '/admin/'], (_req, res) => {
     res.sendFile(fileURLToPath(new URL('../public/admin.html', import.meta.url)));
+  });
+
+  // Live WhatsApp bot pairing QR. The bot rewrites ~/whatsapp-bot/qr.png until
+  // it is linked, so this always serves the freshest code (a WhatsApp QR only
+  // stays scannable for a short window). 404s cleanly once paired.
+  app.get('/qr-live.png', (_req, res) => {
+    const qrPath = joinPath(homedir(), 'whatsapp-bot', 'qr.png');
+    try {
+      statSync(qrPath);
+      res.sendFile(qrPath);
+    } catch {
+      res.status(404).json({ error: 'QR not available (bot paired or not running).' });
+    }
   });
 
   app.get('/', (_req, res) => {
