@@ -46,9 +46,10 @@ export async function queueWhatsapp(kind, text, dedupeKey) {
   } catch {
     groups = [];
   }
+  const fallbackJid = String(config.whatsapp.groupJid || '');
   const targets = groups.length
     ? groups
-    : (config.whatsapp.groupJid ? [{ jid: config.whatsapp.groupJid, send_time: null }] : []);
+    : (/@/.test(fallbackJid) ? [{ jid: fallbackJid, send_time: null }] : []);
   for (const group of targets) {
     if (kind === 'devotional' && group.send_time) continue; // scheduled, not instant
     const key = `${dedupeKey ?? kind}:${group.jid}`;
@@ -259,10 +260,27 @@ whatsappRouter.post(
 whatsappRouter.get(
   '/whatsapp/groups',
   asyncHandler(async (_req, res) => {
+    const bot = botState();
     const rows = await query(
       'SELECT id, jid, name, category, send_time AS sendTime, active, updated_at FROM whatsapp_groups ORDER BY active DESC, name ASC',
     );
-    res.json({ items: rows, bot: { linked: botState().fresh } });
+    // While the bot has a live session, any row its last connect-sync did not
+    // touch is not in the real group list (left the group, or left over from
+    // an earlier linked number) — hide it so the dashboard mirrors WhatsApp.
+    // Newer bot code deletes such rows outright; this filter keeps the list
+    // honest even while an older bot process is still running. Enabled rows
+    // always stay visible (user intent wins; failed sends surface in the queue).
+    let items = rows;
+    if (bot.fresh && bot.connectedAt) {
+      const cutoff = Number(bot.connectedAt) - 5000;
+      items = rows.filter((r) => {
+        if (r.active) return true;
+        const raw = String(r.updated_at);
+        const t = Date.parse(raw.includes('T') ? raw : raw.replace(' ', 'T') + 'Z');
+        return Number.isNaN(t) ? true : t >= cutoff;
+      });
+    }
+    res.json({ items, bot: { linked: bot.fresh } });
   }),
 );
 
