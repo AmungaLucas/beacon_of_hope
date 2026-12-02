@@ -21,7 +21,14 @@ else
 fi
 
 say "2/5 git pull (new dashboard) + app restart"
-cd "$APP" && git pull origin main 2>&1 | sed 's/^/  /' | tail -3
+cd "$APP"
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  git pull origin main 2>&1 | sed 's/^/  /' | tail -3
+else
+  echo "  ! $APP is not a git clone (files were uploaded by scp) — nothing pulled."
+  echo "    The assistant can push the new files directly over SSH; or clone it:"
+  echo "      git clone https://github.com/AmungaLucas/beacon_of_hope.git $APP"
+fi
 mkdir -p "$APP/tmp" && touch "$APP/tmp/restart.txt"
 
 say "3/5 bot workspace ($BOT)"
