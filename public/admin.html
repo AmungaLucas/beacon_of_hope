@@ -9,17 +9,15 @@
     --bg: #0b120e; --panel: #121b15; --panel-2: #17231b; --line: #24352a;
     --ink: #f3f1e4; --muted: #9aa896; --green: #58c98a; --gold: #e0d5a9;
     --red: #e07a6a; --amber: #d9b25f; --radius: 14px;
+    --sidebar-w: 236px;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Segoe UI', system-ui, sans-serif; font-size: clamp(14px, 1.6vw, 15px); line-height: 1.5; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: clamp(14px, 3.5vw, 30px); }
-  header.top { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
-  h1 { font-size: clamp(18px, 3.4vw, 24px); margin: 0; letter-spacing: .3px; }
-  h1 .hope { color: var(--gold); font-style: italic; }
-  .sub { color: var(--muted); font-size: 13px; }
-  nav.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-  nav.tabs button { border-radius: 999px; padding: 7px 16px; font-size: 13px; }
-  nav.tabs button.active { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 600; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: clamp(14px, 1.6vw, 15px); line-height: 1.5;
+  }
   button { font: inherit; cursor: pointer; border-radius: 10px; padding: 9px 16px; border: 1px solid var(--line); background: var(--panel-2); color: var(--ink); }
   button:hover { border-color: var(--green); }
   button.primary { background: var(--green); border-color: var(--green); color: #08130c; font-weight: 600; }
@@ -30,294 +28,410 @@
   input, select, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
   textarea { resize: vertical; min-height: 74px; }
   label.f { display: block; color: var(--muted); font-size: 12px; margin: 10px 0 4px; text-transform: uppercase; letter-spacing: .6px; }
-  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
-  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 2.5vw, 20px); margin-bottom: 20px; }
-  section h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
+  code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .muted { color: var(--muted); }
+  .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 6px 0; }
+  .ok { color: var(--green); font-size: 13px; min-height: 16px; margin: 4px 0; }
+  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(8,19,12,.3); border-top-color: #08130c; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== brand ===== */
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand .mark {
+    flex: none; width: 34px; height: 34px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--green), #2e7d54);
+    display: grid; place-items: center; color: #08130c; font-weight: 800; font-size: 17px;
+  }
+  .brand h1 { font-size: 16px; margin: 0; letter-spacing: .3px; line-height: 1.2; }
+  .brand .hope { color: var(--gold); font-style: italic; }
+  .brand .tag { color: var(--muted); font-size: 11px; letter-spacing: 1.6px; text-transform: uppercase; }
+
+  /* ===== sidebar ===== */
+  aside.sidebar {
+    position: fixed; z-index: 40; inset: 0 auto 0 0; width: var(--sidebar-w);
+    background: var(--panel); border-right: 1px solid var(--line);
+    display: none; flex-direction: column; padding: 18px 14px;
+    transition: transform .22s ease;
+  }
+  body.authed aside.sidebar { display: flex; }
+  .side-brand { padding: 4px 8px 16px; border-bottom: 1px solid var(--line); }
+  nav.side-nav { display: flex; flex-direction: column; gap: 4px; margin-top: 14px; flex: 1; overflow-y: auto; }
+  nav.side-nav button {
+    display: flex; align-items: center; gap: 11px; width: 100%; text-align: left;
+    background: none; border: 1px solid transparent; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; color: var(--muted);
+  }
+  nav.side-nav button:hover { color: var(--ink); border-color: var(--line); background: var(--panel-2); }
+  nav.side-nav button.active { background: rgba(88,201,138,.14); border-color: rgba(88,201,138,.4); color: var(--ink); font-weight: 600; }
+  nav.side-nav button.active::after { content: ''; margin-left: auto; width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+  .side-foot { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+  .side-foot .who { color: var(--muted); font-size: 12.5px; margin: 0 6px 10px; overflow-wrap: anywhere; }
+  .side-foot .who b { color: var(--ink); display: block; font-size: 13.5px; }
+  .side-foot button { width: 100%; }
+
+  /* ===== topbar (mobile) ===== */
+  .topbar {
+    display: none; position: sticky; top: 0; z-index: 30;
+    align-items: center; gap: 10px; padding: 10px 14px;
+    background: rgba(11,18,14,.92); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(6px);
+  }
+  .topbar .brand h1 { font-size: 14.5px; }
+  #menuBtn { font-size: 18px; padding: 7px 12px; line-height: 1; }
+
+  /* ===== backdrop ===== */
+  #backdrop { position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s ease; }
+  body.drawer-open #backdrop { opacity: 1; pointer-events: auto; }
+
+  /* ===== content ===== */
+  main { min-height: 100dvh; display: flex; flex-direction: column; }
+  body.authed main { padding-left: 0; }
+  .content { width: 100%; max-width: 1180px; margin: 0 auto; padding: clamp(14px, 3vw, 28px); flex: 1; }
+  @media (min-width: 901px) {
+    body.authed main { margin-left: var(--sidebar-w); }
+  }
+  @media (max-width: 900px) {
+    body.authed .topbar { display: flex; }
+    aside.sidebar { transform: translateX(-105%); }
+    body.drawer-open aside.sidebar { transform: translateX(0); box-shadow: 0 0 40px rgba(0,0,0,.5); }
+  }
+
+  .page-title { font-size: clamp(18px, 3vw, 22px); margin: 4px 0 4px; }
+  .page-sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+
+  /* ===== cards / tables / sections ===== */
   .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
   .card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; }
   .card .v { font-size: clamp(18px, 3vw, 24px); font-weight: 700; margin-top: 4px; }
   .v.green { color: var(--green); } .v.gold { color: var(--gold); } .v.red { color: var(--red); }
   .card .s { color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .scroll { overflow-x: auto; }
+  section.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(12px, 2.5vw, 20px); margin-bottom: 20px; }
+  section.panel h2 { font-size: 15px; margin: 0 0 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--gold); }
+  .scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 13px; }
   th { text-align: left; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   tr:last-child td { border-bottom: none; }
-  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .chip { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
   .success, .published, .sent { background: rgba(88,201,138,.15); color: var(--green); }
   .pending, .review, .queued, .draft { background: rgba(217,178,95,.15); color: var(--amber); }
   .failed, .reversed { background: rgba(224,122,106,.15); color: var(--red); }
-  .muted { color: var(--muted); }
   .reason { color: var(--muted); font-size: 12px; }
-  .login { max-width: 430px; margin: 9vh auto 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 32px); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .bar input, .bar select { width: auto; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 12px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 12px; }
+  .fieldpair { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 14px; margin-bottom: 14px; }
+  .fieldpair h3 { font-size: 13px; color: var(--gold); margin: 8px 0 0; }
+
+  /* ===== login ===== */
+  .login {
+    max-width: 430px; margin: clamp(24px, 9vh, 96px) auto 0; background: var(--panel);
+    border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(20px, 5vw, 32px);
+  }
+  .login .brand { margin-bottom: 12px; }
   .login p { color: var(--muted); font-size: 13px; }
-  .err { color: var(--red); font-size: 13px; min-height: 18px; margin: 6px 0; }
-  .ok { color: var(--green); font-size: 13px; min-height: 16px; margin: 4px 0; }
-  .spinner { display: inline-block; width: 13px; height: 13px; border: 2px solid rgba(8,19,12,.3); border-top-color: #08130c; border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .login h2 { font-size: 17px; margin: 6px 0 2px; }
   .pw-row { position: relative; }
   .pw-row input { padding-right: 48px; }
   .pw-toggle { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--muted); padding: 8px; font-size: 16px; cursor: pointer; }
-  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .bar input, .bar select { width: auto; }
-  .fieldpair { border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px 14px; margin-bottom: 14px; }
-  .fieldpair h3 { font-size: 13px; color: var(--gold); margin: 8px 0 0; }
-  .hint { color: var(--muted); font-size: 12.5px; }
-  code { background: var(--panel-2); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
-  @media (max-width: 720px) { .grid2, .grid3, .grid4 { grid-template-columns: 1fr; } }
+
+  @media (max-width: 720px) {
+    .grid2, .grid3, .grid4 { grid-template-columns: 1fr; }
+    .bar > h2 { flex-basis: 100%; }
+    .bar input, .bar select { flex: 1 1 140px; min-width: 0; }
+  }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top" id="topbar" style="display:none">
-    <div>
+<aside class="sidebar" id="sidebar" aria-label="Studio navigation">
+  <div class="side-brand">
+    <div class="brand">
+      <div class="mark">B</div>
+      <div>
+        <h1>Beacon of <span class="hope">Hope</span></h1>
+        <div class="tag">Ministry studio</div>
+      </div>
+    </div>
+  </div>
+  <nav class="side-nav" id="nav"></nav>
+  <div class="side-foot">
+    <div class="who" id="whoami"></div>
+    <button id="logoutBtn">Sign out</button>
+  </div>
+</aside>
+<div id="backdrop"></div>
+
+<main>
+  <div class="topbar" id="topbar">
+    <button id="menuBtn" aria-label="Open navigation" aria-expanded="false">☰</button>
+    <div class="brand">
+      <div class="mark">B</div>
       <h1>Beacon of <span class="hope">Hope</span> · Studio</h1>
-      <div class="sub" id="whoami"></div>
-    </div>
-    <div style="display:flex; gap:8px">
-      <button id="logoutBtn">Sign out</button>
-    </div>
-  </header>
-
-  <nav class="tabs" id="tabs" style="display:none"></nav>
-
-  <div class="login" id="login">
-    <h1>Beacon of <span class="hope">Hope</span></h1>
-    <p>Ministry studio. Sign in with your Beacon of Hope account. Editors write and submit;
-      administrators publish, schedule and manage people and finances.</p>
-    <label class="f">Email</label>
-    <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
-    <div class="err" id="emailErr"></div>
-    <label class="f">Password</label>
-    <div class="pw-row">
-      <input id="password" type="password" autocomplete="current-password" placeholder="Your Beacon of Hope password">
-      <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password">👁</button>
-    </div>
-    <div class="err" id="passwordErr"></div>
-    <div class="err" id="loginErr"></div>
-    <button id="loginBtn" class="primary" style="width:100%">Sign in</button>
-    <p style="margin-top:14px">Use the same email and password as the Beacon of Hope app.
-      Only <b>editor</b> and <b>administrator</b> accounts can open the studio.</p>
-  </div>
-
-  <div id="dash" style="display:none">
-    <div id="sec-overview" class="sec">
-      <div class="cards" id="cards"></div>
-    </div>
-
-    <div id="sec-devotions" class="sec">
-      <section id="devList">
-        <div class="bar">
-          <h2 style="margin:0; flex:1">Devotions</h2>
-          <select id="devStatus"><option value="">All statuses</option><option>draft</option><option>review</option><option>published</option></select>
-          <input id="devQ" placeholder="Search titles…" style="max-width:200px">
-          <button class="mini" id="devRefresh">Show</button>
-          <button class="mini primary" id="devNew">New devotion</button>
-          <button class="mini gold adminOnly" id="devAutofill">Generate tomorrow's</button>
-        </div>
-        <div class="scroll"><table id="devTable">
-          <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Updated</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="ok" id="devMsg"></div>
-      </section>
-      <section id="devEditor" style="display:none">
-        <div class="bar">
-          <h2 style="margin:0; flex:1" id="devEditorTitle">New devotion</h2>
-          <button class="mini" id="devClose">Close</button>
-        </div>
-        <div class="grid4">
-          <div><label class="f">Book</label><select id="devBook"></select></div>
-          <div><label class="f">Chapter</label><input id="devChapter" type="number" min="1" max="150" value="23"></div>
-          <div><label class="f">Verse from</label><input id="devVerseStart" type="number" min="1" max="176" value="1"></div>
-          <div><label class="f">Verse to</label><input id="devVerseEnd" type="number" min="1" max="176" value="6"></div>
-        </div>
-        <div class="grid3">
-          <div><label class="f">Category</label><input id="devCategory" placeholder="Daily walk"></div>
-          <div><label class="f">Minutes</label><input id="devMinutes" type="number" min="1" max="120" value="5"></div>
-          <div><label class="f">Theme for the AI writer (optional)</label><input id="devTheme" placeholder="e.g. trusting God in a hard season"></div>
-        </div>
-        <div class="bar" style="margin-top:12px">
-          <button class="gold" id="devGenerate">✦ Generate draft with AI</button>
-          <span class="hint">Generates both languages from the passage above — review before saving.</span>
-        </div>
-        <div class="fieldpair"><h3>English</h3>
-          <label class="f">Title</label><input id="en_title">
-          <label class="f">Subtitle</label><input id="en_subtitle">
-          <label class="f">Reflection</label><textarea id="en_reflection"></textarea>
-          <label class="f">Application</label><textarea id="en_application"></textarea>
-          <label class="f">Prayer</label><textarea id="en_prayer"></textarea>
-          <label class="f">Question</label><textarea id="en_question"></textarea>
-        </div>
-        <div class="fieldpair"><h3>Kiswahili</h3>
-          <label class="f">Title</label><input id="sw_title">
-          <label class="f">Subtitle</label><input id="sw_subtitle">
-          <label class="f">Reflection</label><textarea id="sw_reflection"></textarea>
-          <label class="f">Application</label><textarea id="sw_application"></textarea>
-          <label class="f">Prayer</label><textarea id="sw_prayer"></textarea>
-          <label class="f">Question</label><textarea id="sw_question"></textarea>
-        </div>
-        <div class="bar">
-          <button class="primary" id="devSave">Save draft</button>
-          <button id="devSubmit">Submit for review</button>
-          <span class="adminWrap" style="display:none; display:none">
-            <input id="devPublishAt" type="datetime-local" style="width:auto">
-            <button class="gold" id="devPublish">Publish</button>
-            <button id="devUnpublish">Unpublish</button>
-          </span>
-          <span id="devState" class="hint"></span>
-        </div>
-        <div class="err" id="devErr"></div>
-      </section>
-    </div>
-
-    <div id="sec-inspirations" class="sec">
-      <section>
-        <div class="bar">
-          <h2 style="margin:0; flex:1">TikTok inspirations</h2>
-          <button class="mini primary" id="insNew">New inspiration</button>
-        </div>
-        <div class="scroll"><table id="insTable">
-          <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Link</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="ok" id="insMsg"></div>
-      </section>
-      <section id="insEditor" style="display:none">
-        <div class="bar"><h2 style="margin:0; flex:1" id="insEditorTitle">New inspiration</h2>
-          <button class="mini" id="insClose">Close</button></div>
-        <div class="grid2">
-          <div><label class="f">Title (EN)</label><input id="ins_title"></div>
-          <div><label class="f">Title (SW)</label><input id="ins_titleSw"></div>
-          <div><label class="f">Description (EN)</label><textarea id="ins_description"></textarea></div>
-          <div><label class="f">Description (SW)</label><textarea id="ins_descriptionSw"></textarea></div>
-          <div><label class="f">TikTok video URL</label><input id="ins_url" placeholder="https://www.tiktok.com/@name/video/1234567890"></div>
-          <div><label class="f">Category</label><input id="ins_category" placeholder="Hope"></div>
-        </div>
-        <div class="bar" style="margin-top:12px">
-          <button class="primary" id="insSave">Save draft</button>
-          <button id="insSubmit">Submit for review</button>
-          <span class="adminWrap2" style="display:none">
-            <input id="insPublishAt" type="datetime-local" style="width:auto">
-            <button class="gold" id="insPublish">Publish</button>
-            <button id="insUnpublish">Unpublish</button>
-            <button class="danger" id="insDelete">Delete</button>
-          </span>
-          <span id="insState" class="hint"></span>
-        </div>
-        <div class="err" id="insErr"></div>
-      </section>
-    </div>
-
-    <div id="sec-people" class="sec">
-      <section>
-        <h2>People</h2>
-        <div class="scroll"><table id="peopleTable">
-          <thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="ok" id="peopleMsg"></div>
-      </section>
-    </div>
-
-    <div id="sec-finances" class="sec">
-      <section>
-        <div class="bar">
-          <h2 style="margin:0; flex:1">Finances</h2>
-          <select id="donStatus"><option value="">All statuses</option><option>success</option><option>pending</option><option>failed</option><option>reversed</option></select>
-          <button class="mini" id="donRefresh">Show</button>
-          <button class="mini" id="donCsv">Export CSV</button>
-        </div>
-        <div class="cards" id="donTotals" style="margin-bottom:14px"></div>
-        <div class="scroll"><table id="donTable">
-          <thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Status</th><th>Giver</th><th>Reference</th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="bar" style="margin-top:10px">
-          <button class="mini" id="donMore">Load more</button>
-          <span class="hint" id="donPage"></span>
-        </div>
-      </section>
-    </div>
-
-    <div id="sec-ai" class="sec">
-      <section>
-        <h2>AI usage (app assistants)</h2>
-        <div class="scroll"><table id="aiUsageTable">
-          <thead><tr><th>Day</th><th>Name</th><th>Email</th><th>Attempts</th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-      </section>
-      <section>
-        <h2>AI entitlements</h2>
-        <div class="scroll"><table id="aiEntTable">
-          <thead><tr><th>Name</th><th>Email</th><th>Paid until</th><th>Note</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="bar" style="margin-top:10px">
-          <input id="aiEntEmail" placeholder="email of the account" style="max-width:240px">
-          <input id="aiEntUntil" type="datetime-local" style="width:auto">
-          <input id="aiEntNote" placeholder="note" style="max-width:180px">
-          <button class="mini primary" id="aiEntSave">Grant / update</button>
-        </div>
-        <div class="ok" id="aiMsg"></div>
-      </section>
-    </div>
-
-    <div id="sec-broadcasts" class="sec">
-      <section>
-        <div class="bar">
-          <h2 style="margin:0; flex:1">WhatsApp connection</h2>
-        </div>
-        <div id="waConnBody"><div class="hint">Checking bot status…</div></div>
-        <div class="ok" id="waMsg"></div>
-      </section>
-      <section>
-        <div class="bar">
-          <h2 style="margin:0; flex:1">WhatsApp groups</h2>
-          <button class="mini" id="waGroupsReload">Reload</button>
-        </div>
-        <div class="hint">The Baileys bot lists every WhatsApp group it has joined here
-          (it syncs them once linked). <b>Active</b> groups receive publishes. A daily
-          time (Africa/Nairobi) turns the group into a scheduled morning devotion instead of
-          an instant post. Category filters which devotional fits that group (empty = all).</div>
-        <div class="scroll" style="margin-top:10px"><table id="waGroupsTable">
-          <thead><tr><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="ok" id="waGroupsMsg"></div>
-      </section>
-      <section>
-        <div class="bar">
-          <h2 style="margin:0; flex:1">Broadcast queue</h2>
-          <button class="mini" id="waFlush">Send queued now</button>
-        </div>
-        <div class="hint" id="waConfig"></div>
-        <div class="scroll" style="margin-top:10px"><table id="waTable">
-          <thead><tr><th>When</th><th>Kind</th><th>Group</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-        <div class="ok" id="waMsg"></div>
-      </section>
-    </div>
-
-    <div id="sec-audit" class="sec">
-      <section>
-        <h2>Recent actions</h2>
-        <div class="scroll"><table id="auditTable">
-          <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
-          <tbody></tbody>
-        </table></div>
-      </section>
     </div>
   </div>
-</div>
+
+  <div class="content">
+    <div class="login" id="login">
+      <div class="brand">
+        <div class="mark">B</div>
+        <div>
+          <h2>Beacon of <span class="hope">Hope</span></h2>
+          <div class="tag">Ministry studio</div>
+        </div>
+      </div>
+      <p>Sign in with your Beacon of Hope account. Editors write and submit;
+        administrators publish, schedule and manage people and finances.</p>
+      <label class="f">Email</label>
+      <input id="email" type="email" autocomplete="username" placeholder="you@example.com">
+      <div class="err" id="emailErr"></div>
+      <label class="f">Password</label>
+      <div class="pw-row">
+        <input id="password" type="password" autocomplete="current-password" placeholder="Your Beacon of Hope password">
+        <button type="button" class="pw-toggle" id="pwToggle" aria-label="Show password">👁</button>
+      </div>
+      <div class="err" id="passwordErr"></div>
+      <div class="err" id="loginErr"></div>
+      <button id="loginBtn" class="primary" style="width:100%">Sign in</button>
+      <p style="margin-top:14px">Use the same email and password as the Beacon of Hope app.
+        Only <b>editor</b> and <b>administrator</b> accounts can open the studio.</p>
+    </div>
+
+    <div id="dash" style="display:none">
+      <div id="sec-overview" class="sec">
+        <h2 class="page-title">Overview</h2>
+        <p class="page-sub">Giving, content and WhatsApp at a glance.</p>
+        <div class="cards" id="cards"></div>
+      </div>
+
+      <div id="sec-devotions" class="sec">
+        <h2 class="page-title">Devotions</h2>
+        <p class="page-sub">Write, review, schedule and publish the daily devotional.</p>
+        <section class="panel" id="devList">
+          <div class="bar">
+            <select id="devStatus"><option value="">All statuses</option><option>draft</option><option>review</option><option>published</option></select>
+            <input id="devQ" placeholder="Search titles…" style="max-width:200px">
+            <button class="mini" id="devRefresh">Show</button>
+            <button class="mini primary" id="devNew">New devotion</button>
+            <button class="mini gold adminOnly" id="devAutofill">Generate tomorrow's</button>
+          </div>
+          <div class="scroll"><table id="devTable">
+            <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Updated</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="ok" id="devMsg"></div>
+        </section>
+        <section class="panel" id="devEditor" style="display:none">
+          <div class="bar">
+            <h2 style="margin:0; flex:1" id="devEditorTitle">New devotion</h2>
+            <button class="mini" id="devClose">Close</button>
+          </div>
+          <div class="grid4">
+            <div><label class="f">Book</label><select id="devBook"></select></div>
+            <div><label class="f">Chapter</label><input id="devChapter" type="number" min="1" max="150" value="23"></div>
+            <div><label class="f">Verse from</label><input id="devVerseStart" type="number" min="1" max="176" value="1"></div>
+            <div><label class="f">Verse to</label><input id="devVerseEnd" type="number" min="1" max="176" value="6"></div>
+          </div>
+          <div class="grid3">
+            <div><label class="f">Category</label><input id="devCategory" placeholder="Daily walk"></div>
+            <div><label class="f">Minutes</label><input id="devMinutes" type="number" min="1" max="120" value="5"></div>
+            <div><label class="f">Theme for the AI writer (optional)</label><input id="devTheme" placeholder="e.g. trusting God in a hard season"></div>
+          </div>
+          <div class="bar" style="margin-top:12px">
+            <button class="gold" id="devGenerate">✦ Generate draft with AI</button>
+            <span class="hint">Generates both languages from the passage above — review before saving.</span>
+          </div>
+          <div class="fieldpair"><h3>English</h3>
+            <label class="f">Title</label><input id="en_title">
+            <label class="f">Subtitle</label><input id="en_subtitle">
+            <label class="f">Reflection</label><textarea id="en_reflection"></textarea>
+            <label class="f">Application</label><textarea id="en_application"></textarea>
+            <label class="f">Prayer</label><textarea id="en_prayer"></textarea>
+            <label class="f">Question</label><textarea id="en_question"></textarea>
+          </div>
+          <div class="fieldpair"><h3>Kiswahili</h3>
+            <label class="f">Title</label><input id="sw_title">
+            <label class="f">Subtitle</label><input id="sw_subtitle">
+            <label class="f">Reflection</label><textarea id="sw_reflection"></textarea>
+            <label class="f">Application</label><textarea id="sw_application"></textarea>
+            <label class="f">Prayer</label><textarea id="sw_prayer"></textarea>
+            <label class="f">Question</label><textarea id="sw_question"></textarea>
+          </div>
+          <div class="bar">
+            <button class="primary" id="devSave">Save draft</button>
+            <button id="devSubmit">Submit for review</button>
+            <span class="adminWrap" style="display:none">
+              <input id="devPublishAt" type="datetime-local" style="width:auto">
+              <button class="gold" id="devPublish">Publish</button>
+              <button id="devUnpublish">Unpublish</button>
+            </span>
+            <span id="devState" class="hint"></span>
+          </div>
+          <div class="err" id="devErr"></div>
+        </section>
+      </div>
+
+      <div id="sec-inspirations" class="sec">
+        <h2 class="page-title">TikTok inspirations</h2>
+        <p class="page-sub">Short encouragement videos for the app feed.</p>
+        <section class="panel">
+          <div class="bar">
+            <button class="mini primary" id="insNew">New inspiration</button>
+          </div>
+          <div class="scroll"><table id="insTable">
+            <thead><tr><th>Title</th><th>Status</th><th>Publishes</th><th>Link</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="ok" id="insMsg"></div>
+        </section>
+        <section class="panel" id="insEditor" style="display:none">
+          <div class="bar"><h2 style="margin:0; flex:1" id="insEditorTitle">New inspiration</h2>
+            <button class="mini" id="insClose">Close</button></div>
+          <div class="grid2">
+            <div><label class="f">Title (EN)</label><input id="ins_title"></div>
+            <div><label class="f">Title (SW)</label><input id="ins_titleSw"></div>
+            <div><label class="f">Description (EN)</label><textarea id="ins_description"></textarea></div>
+            <div><label class="f">Description (SW)</label><textarea id="ins_descriptionSw"></textarea></div>
+            <div><label class="f">TikTok video URL</label><input id="ins_url" placeholder="https://www.tiktok.com/@name/video/1234567890"></div>
+            <div><label class="f">Category</label><input id="ins_category" placeholder="Hope"></div>
+          </div>
+          <div class="bar" style="margin-top:12px">
+            <button class="primary" id="insSave">Save draft</button>
+            <button id="insSubmit">Submit for review</button>
+            <span class="adminWrap2" style="display:none">
+              <input id="insPublishAt" type="datetime-local" style="width:auto">
+              <button class="gold" id="insPublish">Publish</button>
+              <button id="insUnpublish">Unpublish</button>
+              <button class="danger" id="insDelete">Delete</button>
+            </span>
+            <span id="insState" class="hint"></span>
+          </div>
+          <div class="err" id="insErr"></div>
+        </section>
+      </div>
+
+      <div id="sec-people" class="sec">
+        <h2 class="page-title">People</h2>
+        <p class="page-sub">Accounts and roles. Every change is written to the audit log.</p>
+        <section class="panel">
+          <div class="scroll"><table id="peopleTable">
+            <thead><tr><th>Joined</th><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="ok" id="peopleMsg"></div>
+        </section>
+      </div>
+
+      <div id="sec-finances" class="sec">
+        <h2 class="page-title">Finances</h2>
+        <p class="page-sub">Every gift, with provider status and export.</p>
+        <section class="panel">
+          <div class="bar">
+            <select id="donStatus"><option value="">All statuses</option><option>success</option><option>pending</option><option>failed</option><option>reversed</option></select>
+            <button class="mini" id="donRefresh">Show</button>
+            <button class="mini" id="donCsv">Export CSV</button>
+          </div>
+          <div class="cards" id="donTotals" style="margin-bottom:14px"></div>
+          <div class="scroll"><table id="donTable">
+            <thead><tr><th>When</th><th>Amount</th><th>Method</th><th>Status</th><th>Giver</th><th>Reference</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="bar" style="margin-top:10px">
+            <button class="mini" id="donMore">Load more</button>
+            <span class="hint" id="donPage"></span>
+          </div>
+        </section>
+      </div>
+
+      <div id="sec-ai" class="sec">
+        <h2 class="page-title">AI access</h2>
+        <p class="page-sub">Usage of the app assistants and paid entitlements.</p>
+        <section class="panel">
+          <h2>Usage (app assistants)</h2>
+          <div class="scroll"><table id="aiUsageTable">
+            <thead><tr><th>Day</th><th>Name</th><th>Email</th><th>Attempts</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </section>
+        <section class="panel">
+          <h2>Entitlements</h2>
+          <div class="scroll"><table id="aiEntTable">
+            <thead><tr><th>Name</th><th>Email</th><th>Paid until</th><th>Note</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="bar" style="margin-top:10px">
+            <input id="aiEntEmail" placeholder="email of the account" style="max-width:240px">
+            <input id="aiEntUntil" type="datetime-local" style="width:auto">
+            <input id="aiEntNote" placeholder="note" style="max-width:180px">
+            <button class="mini primary" id="aiEntSave">Grant / update</button>
+          </div>
+          <div class="ok" id="aiMsg"></div>
+        </section>
+      </div>
+
+      <div id="sec-broadcasts" class="sec">
+        <h2 class="page-title">WhatsApp</h2>
+        <p class="page-sub">Groups the bot delivers to, and the broadcast queue.</p>
+        <section class="panel">
+          <div class="bar">
+            <h2 style="margin:0; flex:1">Connection</h2>
+          </div>
+          <div id="waConnBody"><div class="hint">Checking bot status…</div></div>
+          <div class="ok" id="waMsg"></div>
+        </section>
+        <section class="panel">
+          <div class="bar">
+            <h2 style="margin:0; flex:1">Groups</h2>
+            <button class="mini" id="waGroupsReload">Reload</button>
+          </div>
+          <div class="hint">The Baileys bot lists every WhatsApp group it has joined here
+            (it syncs them once linked). <b>Active</b> groups receive publishes. A daily
+            time (Africa/Nairobi) turns the group into a scheduled morning devotion instead of
+            an instant post. Category filters which devotional fits that group (empty = all).</div>
+          <div class="scroll" style="margin-top:10px"><table id="waGroupsTable">
+            <thead><tr><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="ok" id="waGroupsMsg"></div>
+        </section>
+        <section class="panel">
+          <div class="bar">
+            <h2 style="margin:0; flex:1">Broadcast queue</h2>
+            <button class="mini" id="waFlush">Send queued now</button>
+          </div>
+          <div class="hint" id="waConfig"></div>
+          <div class="scroll" style="margin-top:10px"><table id="waTable">
+            <thead><tr><th>When</th><th>Kind</th><th>Group</th><th>Status</th><th>Attempts</th><th>Detail</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="ok" id="waMsg"></div>
+        </section>
+      </div>
+
+      <div id="sec-audit" class="sec">
+        <h2 class="page-title">Audit</h2>
+        <p class="page-sub">Recent staff actions, newest first.</p>
+        <section class="panel">
+          <div class="scroll"><table id="auditTable">
+            <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Target</th><th>Details</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
 <script>
 /* ====== constants ====== */
 const BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Songs","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
+const NAV_ITEMS = [
+  ['overview', '🏠', 'Overview'], ['devotions', '✍️', 'Devotions'], ['inspirations', '💡', 'Inspirations'],
+  ['people', '👥', 'People'], ['finances', '💝', 'Finances'], ['ai', '✨', 'AI access'],
+  ['broadcasts', '💬', 'WhatsApp'], ['audit', '🧾', 'Audit'],
+];
 const $ = (id) => document.getElementById(id);
 const kes = (n) => 'KES ' + Number(n).toLocaleString('en-KE');
 const when = (iso) => iso ? new Date(iso).toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
@@ -351,6 +465,12 @@ async function withBusy(btn, label, fn) {
   finally { btn.disabled = false; btn.innerHTML = original; }
 }
 
+/* ====== drawer ====== */
+function setDrawer(open) {
+  document.body.classList.toggle('drawer-open', open);
+  $('menuBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
 /* ====== login / shell ====== */
 function showLogin(message) {
   localStorage.removeItem('boh-studio-token');
@@ -359,32 +479,34 @@ function showLogin(message) {
   $('loginErr').textContent = message || '';
   $('login').style.display = '';
   $('dash').style.display = 'none';
-  $('topbar').style.display = 'none';
-  $('tabs').style.display = 'none';
+  document.body.classList.remove('authed');
+  setDrawer(false);
 }
 function showDash() {
   $('login').style.display = 'none';
   $('dash').style.display = '';
-  $('topbar').style.display = 'flex';
-  $('whoami').textContent = `${me.name} · ${me.role}` + (isAdmin() ? '' : ' · editorial workspace');
+  document.body.classList.add('authed');
+  setDrawer(false);
+  $('whoami').innerHTML = `<b>${esc(me.name)}</b>${esc(me.role)}` + (isAdmin() ? '' : ' · editorial workspace');
   document.querySelectorAll('.adminOnly').forEach((el) => { el.style.display = isAdmin() ? '' : 'none'; });
   document.querySelectorAll('.adminWrap, .adminWrap2').forEach((el) => { el.style.display = isAdmin() ? '' : 'none'; });
-  $('tabs').style.display = 'flex';
-  buildTabs();
+  buildNav();
   activate(isAdmin() ? 'overview' : 'devotions');
 }
-function buildTabs() {
-  const tabs = [];
-  if (isAdmin()) tabs.push(['overview', 'Overview']);
-  tabs.push(['devotions', 'Devotions'], ['inspirations', 'Inspirations']);
-  if (isAdmin()) tabs.push(['people', 'People'], ['finances', 'Finances'], ['ai', 'AI access'], ['broadcasts', 'WhatsApp'], ['audit', 'Audit']);
-  $('tabs').innerHTML = tabs.map(([id, label], i) =>
-    `<button data-tab="${id}"${i === 0 ? ' class="active"' : ''}>${label}</button>`).join('');
+function buildNav() {
+  const items = [];
+  if (isAdmin()) items.push(NAV_ITEMS[0]);
+  items.push(NAV_ITEMS[1], NAV_ITEMS[2]);
+  if (isAdmin()) items.push(...NAV_ITEMS.slice(3));
+  $('nav').innerHTML = items.map(([id, icon, label], i) =>
+    `<button data-tab="${id}"${i === 0 ? ' class="active"' : ''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('');
 }
 function activate(id) {
   document.querySelectorAll('.sec').forEach((el) => { el.style.display = el.id === 'sec-' + id ? '' : 'none'; });
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+  document.querySelectorAll('#nav button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
   if (id !== 'broadcasts' && waQrTimer) { clearInterval(waQrTimer); waQrTimer = null; }
+  setDrawer(false);
+  window.scrollTo({ top: 0 });
   const loaders = {
     overview: loadOverview, devotions: loadDevotions, inspirations: loadInspirations,
     people: loadPeople, finances: () => loadDonations(true), ai: loadAi,
@@ -783,7 +905,9 @@ $('loginBtn').addEventListener('click', doLogin);
 $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 $('email').addEventListener('keydown', (e) => { if (e.key === 'Enter') doLogin(); });
 $('logoutBtn').addEventListener('click', async () => { try { await api('/auth/logout', { method: 'POST', body: '{}' }); } catch {} showLogin(); });
-$('tabs').addEventListener('click', (e) => { if (e.target.dataset.tab) activate(e.target.dataset.tab); });
+$('menuBtn').addEventListener('click', () => setDrawer(!document.body.classList.contains('drawer-open')));
+$('backdrop').addEventListener('click', () => setDrawer(false));
+$('nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) activate(b.dataset.tab); });
 
 $('devStatus').addEventListener('change', loadDevotions);
 $('devRefresh').addEventListener('click', loadDevotions);
