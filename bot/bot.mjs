@@ -3,9 +3,15 @@
 //   1. queued broadcasts from the API (instant publishes), and
 //   2. the morning devotion per group at its configured time (Africa/Nairobi),
 //      with a category filter and a per-group+day dedupe.
-// Anti-ban: jittered human-like pacing, a daily send cap, 60s cool-down after
-// errors, and no retry storms (attempts are capped in the DB).
-// Run under pm2:  npx pm2 start bot.mjs --name boh-whatsapp
+// Reliability rules (learned the hard way):
+//   - reconnect with exponential backoff (a 5s loop all day exhausts the
+//     cPanel account's process cap and takes the whole site down),
+//   - close the previous socket before starting a new one,
+//   - on loggedOut (unlink from the phone) wipe the session and come back
+//     with a fresh pairing QR automatically,
+//   - a reset request file from the dashboard API does the same on demand,
+//   - MySQL via a pool so overnight idle timeouts never wedge the bot.
+// Run via ~/start-bot.sh (cron watchdog every 5 min).
 import makeWASocket, { DisconnectReason, fetchLatestBaileysVersion, useMultiFileAuthState } from 'baileys';
 import { Boom } from '@hapi/boom';
 import QRCode from 'qrcode';
@@ -16,11 +22,11 @@ import mysql from 'mysql2/promise';
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const APP = '/home/cgqcqobh/dev_applications/beacon_of_hope';
 const APP_TMP = path.join(APP, 'tmp');
+const RESET_FLAG = path.join(APP_TMP, 'whatsapp-reset.request');
 const AUTH_DIR = path.join(HERE, 'auth_info');
 const QR_PATH = path.join(HERE, 'qr.png');
 const APP_ENV = path.join(APP, '.env');
 
-// --- config from the app's .env (same DB the API uses) ---
 const env = Object.fromEntries(
   fs.readFileSync(APP_ENV, 'utf8').split(/\r?\n/)
     .filter((l) => l.includes('=') && !l.startsWith('#'))
@@ -29,21 +35,25 @@ const env = Object.fromEntries(
 const APP_URL = (env.APP_URL || '').replace(/\/+$/, '');
 const DAILY_CAP = Number(env.WHATSAPP_DAILY_CAP || 100);
 const NBO = 'Africa/Nairobi';
+const BACKOFF_BASE = 10000;     // first retry after 10s
+const BACKOFF_MAX = 5 * 60000;  // top of the curve: never faster than every 5 min
 
-let db;
+let db; // mysql pool
 let sock = null;
 let connected = false;
 let sentToday = 0;
 let sentDay = new Date().toISOString().slice(0, 10);
 let coolingUntil = 0;
+let reconnectDelay = BACKOFF_BASE;
+let lastWaActivity = Date.now(); // any connection.update refreshes this
+const BOOT_AT = new Date().toISOString();
 
 const log = (...a) => console.log(new Date().toISOString(), '[bot]', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (min, max) => min + Math.floor(Math.random() * (max - min));
 
 function nairobiNow() {
-  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: NBO, hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
-  return parts; // "HH:MM"
+  return new Intl.DateTimeFormat('en-GB', { timeZone: NBO, hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
 }
 function nairobiDate() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: NBO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -54,10 +64,22 @@ function heartbeat(extra = {}) {
     fs.mkdirSync(APP_TMP, { recursive: true });
     fs.writeFileSync(
       path.join(APP_TMP, 'whatsapp-bot.json'),
-      JSON.stringify({ at: Date.now(), linked: connected, connectedAt: extra.connectedAt || null, phone: extra.phone || null }),
+      JSON.stringify({
+        at: Date.now(), pid: process.pid, bootAt: BOOT_AT, linked: connected,
+        connectedAt: extra.connectedAt || null, phone: extra.phone || null,
+      }),
     );
   } catch (e) {
     log('heartbeat write failed:', e.message);
+  }
+}
+
+function wipeSession(reason) {
+  try {
+    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+    log('session wiped:', reason);
+  } catch (e) {
+    log('session wipe failed:', e.message);
   }
 }
 
@@ -80,10 +102,31 @@ function devotionalBroadcast(row) {
   ].filter((l) => l !== '').join('\n');
 }
 
-// --- queue worker: instant publishes ---
+// --- queue worker: instant publishes + dashboard reset requests ---
 async function pollQueue() {
+  // The dashboard "Restart bot" writes this flag; the bot closes and reopens
+  // its socket WITHOUT wiping credentials (no re-scan needed).
+  const RESTART_FLAG = path.join(APP_TMP, 'whatsapp-restart.request');
+  if (fs.existsSync(RESTART_FLAG)) {
+    try { fs.rmSync(RESTART_FLAG, { force: true }); } catch {}
+    log('restart requested from the dashboard');
+    connected = false;
+    reconnect();
+    return;
+  }
+  // The dashboard "Reset WhatsApp session" button writes this flag; the bot
+  // picks it up here (shared filesystem IPC — no shell needed).
+  if (fs.existsSync(RESET_FLAG)) {
+    try { fs.rmSync(RESET_FLAG, { force: true }); } catch {}
+    log('reset requested from the dashboard');
+    connected = false;
+    heartbeat();
+    wipeSession('dashboard reset');
+    reconnect();
+    return;
+  }
   if (!connected || Date.now() < coolingUntil) return;
-  if (sentToday >= DAILY_CAP) { log('daily cap reached; pausing sends'); return; }
+  if (sentToday >= DAILY_CAP) { return; }
   const [rows] = await db.execute(
     "SELECT * FROM whatsapp_queue WHERE status = 'queued' AND attempts < 10 ORDER BY created_at ASC LIMIT 5",
   ).catch(() => [[]]);
@@ -96,7 +139,7 @@ async function pollQueue() {
     } catch (e) {
       await db.execute('UPDATE whatsapp_queue SET attempts=attempts+1, error=? WHERE id=?', [String(e?.message || e).slice(0, 300), row.id]);
       log('send failed:', e?.message);
-      coolingUntil = Date.now() + 60000; // cool down after any send error
+      coolingUntil = Date.now() + 60000;
     }
     await sleep(jitter(1800, 4500));
   }
@@ -110,7 +153,7 @@ async function scheduledPosts() {
   if (sentDay !== today) { sentDay = today; sentToday = 0; }
   const [groups] = await db.execute('SELECT id, jid, name, category, send_time FROM whatsapp_groups WHERE active = 1 AND send_time IS NOT NULL').catch(() => [[]]);
   for (const g of groups) {
-    if (g.send_time > now) continue; // not time yet (fires any minute after)
+    if (g.send_time > now) continue;
     const [dupe] = await db.execute('SELECT id FROM whatsapp_queue WHERE dedupe_key = ?', [`daily:${g.jid}:${today}`]);
     if (dupe.length) continue;
     const [dev] = await db.execute(
@@ -118,14 +161,13 @@ async function scheduledPosts() {
         ${g.category ? "AND LOWER(category) = LOWER('" + g.category.replace(/'/g, '') + "')" : ''}
         ORDER BY publish_at DESC LIMIT 1`,
     );
-    if (!dev.length) { continue; }
-    const d = dev[0];
+    if (!dev.length) continue;
     try {
-      await sock.sendMessage(g.jid, { text: devotionalBroadcast(d) });
+      await sock.sendMessage(g.jid, { text: devotionalBroadcast(dev[0]) });
       await db.execute(
         `INSERT IGNORE INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
          VALUES (UUID(), 'devotional-daily', ?, ?, 'sent', 0, NULL, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-        [g.jid, devotionalBroadcast(d), `daily:${g.jid}:${today}`],
+        [g.jid, devotionalBroadcast(dev[0]), `daily:${g.jid}:${today}`],
       );
       sentToday += 1;
       log('daily post →', g.name || g.jid.slice(0, 22), `(${g.send_time}, cat: ${g.category || 'all'})`);
@@ -155,7 +197,13 @@ async function syncGroups() {
   }
 }
 
-// --- connection lifecycle ---
+// --- connection lifecycle with backoff + self-healing ---
+function reconnect() {
+  if (sock) { try { sock.end(); } catch {} sock = null; }
+  setTimeout(() => startBot().catch((e) => log('restart failed:', e.message)), reconnectDelay);
+  reconnectDelay = Math.min(reconnectDelay * 2, BACKOFF_MAX); // 10s → 20s → 40s → … → 5min cap
+}
+
 async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
@@ -164,16 +212,16 @@ async function startBot() {
   sock.ev.on('creds.update', saveCreds);
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    lastWaActivity = Date.now();
     if (qr) {
       try {
         await QRCode.toFile(QR_PATH, qr, { width: 480, margin: 2 });
-        const ascii = await QRCode.toString(qr, { type: 'terminal', small: true });
-        console.log(ascii);
-        log('NEW pairing QR saved to', QR_PATH, '— scan it: WhatsApp → Linked devices → Link a device');
+        log('pairing QR available — scan from the dashboard WhatsApp tab (or WhatsApp → Linked devices)');
       } catch (e) { log('qr render failed:', e.message); }
     }
     if (connection === 'open') {
       connected = true;
+      reconnectDelay = BACKOFF_BASE; // healthy again
       const phone = sock.user?.id?.split(':')[0] || null;
       log('✅ connected as', phone);
       heartbeat({ connectedAt: new Date().toISOString(), phone });
@@ -184,35 +232,46 @@ async function startBot() {
       heartbeat();
       const code = new Boom(lastDisconnect?.error)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
-        log('logged out — delete auth_info/ and re-pair (rm -rf ~/whatsapp-bot/auth_info && npx pm2 restart boh-whatsapp)');
+        // Unlinked from the phone: wipe and re-pair with a fresh QR automatically.
+        wipeSession('loggedOut (device unlinked)');
+        reconnect();
       } else {
-        log('disconnected (code', code, ') — reconnecting in 5s');
-        await sleep(5000);
-        startBot();
-      }
-    }
-  });
-
-  // Fallback discovery: log any group the bot hears from.
-  sock.ev.on('messages.upsert', ({ messages }) => {
-    for (const m of messages) {
-      if (m.key?.remoteJid?.endsWith('@g.us')) {
-        log('group seen:', m.key.remoteJid);
+        log('disconnected (code', code, `) — retrying in ${Math.round(reconnectDelay / 1000)}s`);
+        reconnect();
       }
     }
   });
 }
 
 (async () => {
-  db = await mysql.createConnection({
+  db = mysql.createPool({
     host: env.DB_HOST, user: env.DB_USER, password: env.DB_PASSWORD, database: env.DB_NAME,
-    timezone: 'Z',
+    timezone: 'Z', connectionLimit: 4, waitForConnections: true,
   });
-  log('db connected:', env.DB_NAME);
+  await db.query('SELECT 1');
+  log('db pool ready:', env.DB_NAME);
   heartbeat();
   await startBot();
   setInterval(() => { heartbeat(); void pollQueue(); }, 20000);
   setInterval(() => void scheduledPosts(), 60000);
+  // Self-healing watchdog: Baileys can sit in "AwaitingInitialSync, buffering
+  // events" limbo after a connection-replaced storm (a TCP drop without a
+  // close event never reaches our handler). If we are unlinked and NOTHING
+  // has happened on the socket for 2 minutes, force a fresh connection; if we
+  // stay unlinked for 15 minutes total, exit and let the cron watchdog boot a
+  // clean process (credentials on disk are kept — no re-scan needed).
+  setInterval(() => {
+    if (connected) return;
+    const silent = Date.now() - lastWaActivity;
+    if (silent > 120000) {
+      log(`no socket activity for ${Math.round(silent / 1000)}s while unlinked — forcing reconnect`);
+      reconnect();
+    }
+    if (Date.now() - lastWaActivity > 15 * 60000) {
+      log('unlinked for over 15 minutes — exiting for a clean watchdog restart');
+      process.exit(1);
+    }
+  }, 30000);
   log('poller every 20s, scheduler every 60s — waiting for WhatsApp connection');
 })().catch((e) => {
   console.error('[bot] fatal:', e);
