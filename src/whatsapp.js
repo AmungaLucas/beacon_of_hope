@@ -7,7 +7,7 @@
 // active groups, and the admin endpoints the dashboard uses. The webhook
 // gateway below remains as an optional fallback for hosted services.
 import { Router } from 'express';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { exec, query } from './db.js';
 import { config } from './config.js';
@@ -16,6 +16,8 @@ import { requireRole } from './auth.js';
 
 const MAX_ATTEMPTS = 10;
 const BOT_HEARTBEAT = path.join(process.cwd(), 'tmp', 'whatsapp-bot.json');
+const BOT_QR = path.join(process.cwd(), '..', '..', 'whatsapp-bot', 'qr.png');
+const BOT_RESET_FLAG = path.join(process.cwd(), 'tmp', 'whatsapp-reset.request');
 
 export function whatsappConfigured() {
   return Boolean(config.whatsapp.webhookUrl && config.whatsapp.groupJid);
@@ -166,11 +168,46 @@ whatsappRouter.get(
     const rows = await query(
       'SELECT id, kind, target, status, attempts, error, created_at, sent_at FROM whatsapp_queue ORDER BY created_at DESC LIMIT 30',
     );
+    const bot = botState();
     res.json({
       configured: whatsappConfigured(),
-      bot: { linked: botState().fresh, connectedAt: botState().connectedAt || null, phone: botState().phone || null },
+      bot: { linked: bot.fresh, connectedAt: bot.connectedAt || null, phone: bot.phone || null },
       items: rows,
     });
+  }),
+);
+
+// Pairing QR for the dashboard: served only while the bot is NOT linked, so a
+// linked session never exposes a scannable credential.
+whatsappRouter.get(
+  '/whatsapp/qr',
+  asyncHandler(async (_req, res) => {
+    const bot = botState();
+    let qr = null;
+    if (!bot.linked) {
+      try { qr = readFileSync(BOT_QR).toString('base64'); } catch { qr = null; }
+    }
+    res.json({
+      linked: Boolean(bot.linked),
+      fresh: Boolean(bot.fresh),
+      connectedAt: bot.connectedAt || null,
+      phone: bot.phone || null,
+      qr,
+    });
+  }),
+);
+
+// Dashboard "Reset WhatsApp session": leaves a flag file the bot consumes
+// within 20 s (shared filesystem IPC) — it wipes auth_info and re-pairs.
+whatsappRouter.post(
+  '/whatsapp/reset',
+  asyncHandler(async (_req, res) => {
+    try {
+      writeFileSync(BOT_RESET_FLAG, String(Date.now()));
+      res.json({ ok: true, note: 'The bot will reset its session and show a fresh QR within 20 seconds.' });
+    } catch (e) {
+      throw new ApiError(503, 'Could not reach the bot (is it running?): ' + e.message, 'BOT_UNREACHABLE');
+    }
   }),
 );
 

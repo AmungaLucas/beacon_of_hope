@@ -270,6 +270,13 @@
     <div id="sec-broadcasts" class="sec">
       <section>
         <div class="bar">
+          <h2 style="margin:0; flex:1">WhatsApp connection</h2>
+        </div>
+        <div id="waConnBody"><div class="hint">Checking bot status…</div></div>
+        <div class="ok" id="waMsg"></div>
+      </section>
+      <section>
+        <div class="bar">
           <h2 style="margin:0; flex:1">WhatsApp groups</h2>
           <button class="mini" id="waGroupsReload">Reload</button>
         </div>
@@ -377,6 +384,7 @@ function buildTabs() {
 function activate(id) {
   document.querySelectorAll('.sec').forEach((el) => { el.style.display = el.id === 'sec-' + id ? '' : 'none'; });
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+  if (id !== 'broadcasts' && waQrTimer) { clearInterval(waQrTimer); waQrTimer = null; }
   const loaders = {
     overview: loadOverview, devotions: loadDevotions, inspirations: loadInspirations,
     people: loadPeople, finances: () => loadDonations(true), ai: loadAi,
@@ -640,6 +648,39 @@ async function revokeAi(email) {
 }
 
 /* ====== whatsapp ====== */
+let waQrTimer = null;
+async function loadWhatsappConnection() {
+  try {
+    const data = await api('/studio/whatsapp/qr');
+    if (data.linked) {
+      if (waQrTimer) { clearInterval(waQrTimer); waQrTimer = null; }
+      $('waConnBody').innerHTML =
+        `<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
+           <span class="chip success">Linked${data.phone ? ' · +' + esc(data.phone) : ''}</span>
+           <span class="hint">The bot sits in your groups and delivers publishes.${data.connectedAt ? ' Connected ' + when(data.connectedAt) + '.' : ''}</span>
+           <button class="mini danger" id="waReset">Reset session (new QR)</button>
+         </div>`;
+      $('waReset').addEventListener('click', waReset);
+    } else {
+      $('waConnBody').innerHTML = data.qr
+        ? `<div style="display:flex; flex-wrap:wrap; gap:16px; align-items:center">
+             <img alt="WhatsApp pairing QR" src="data:image/png;base64,${data.qr}" style="width:200px; max-width:100%; border-radius:12px; border:1px solid var(--line)">
+             <div class="hint" style="flex:1; min-width:220px">On the bot phone: <b>WhatsApp → Settings → Linked devices → Link a device</b> — scan within ~60 seconds. This QR refreshes itself; if the phone says it expired, wait a moment and scan the next one. Use a dedicated ministry number, not your personal line.</div>
+           </div>`
+        : `<div class="hint">Bot process not reachable yet — the watchdog starts it within a few minutes. This page retries automatically.</div>`;
+      if (!waQrTimer) waQrTimer = setInterval(loadWhatsappConnection, 10000);
+    }
+  } catch (e) { /* transient; retried by the timer */ }
+}
+async function waReset() {
+  await withBusy($('waReset'), 'Resetting…', async () => {
+    try {
+      const r = await api('/studio/whatsapp/reset', { method: 'POST', body: '{}' });
+      $('waMsg').textContent = r.note || 'Reset queued — a fresh QR appears within 20 seconds.';
+      setTimeout(loadWhatsappConnection, 21000);
+    } catch (e) { $('waMsg').textContent = '⚠ ' + e.message; }
+  });
+}
 async function loadWhatsappGroups() {
   try {
     const data = await api('/studio/whatsapp/groups');
@@ -674,7 +715,7 @@ async function saveWhatsappGroup(id) {
 }
 async function loadWhatsapp() {
   try {
-    const [data] = await Promise.all([api('/studio/whatsapp'), loadWhatsappGroups()]);
+    const [data] = await Promise.all([api('/studio/whatsapp'), loadWhatsappGroups(), loadWhatsappConnection()]);
     $('waConfig').innerHTML = data.configured
       ? 'Baileys bot linked. Publishes are delivered automatically (the bot also retries queued rows every minute).'
       : 'Baileys bot not linked yet — publishes are <b>queued but not sent</b>. Scan the pairing QR once (WhatsApp → Linked devices); the bot then delivers everything. See the WhatsApp notes.';
