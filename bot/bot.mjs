@@ -23,9 +23,31 @@ const HERE = path.dirname(new URL(import.meta.url).pathname);
 const APP = '/home/cgqcqobh/dev_applications/beacon_of_hope';
 const APP_TMP = path.join(APP, 'tmp');
 const RESET_FLAG = path.join(APP_TMP, 'whatsapp-reset.request');
+const SYNC_FLAG = path.join(APP_TMP, 'whatsapp-sync.request');
+const EXIT_FLAG = path.join(APP_TMP, 'whatsapp-exit.request');
 const AUTH_DIR = path.join(HERE, 'auth_info');
 const QR_PATH = path.join(HERE, 'qr.png');
+const LOCK_FILE = path.join(HERE, 'bot.lock');
 const APP_ENV = path.join(APP, '.env');
+
+// Single-instance guard: one exclusive lock file per live bot. A fresh lock
+// (<2 min old) means another bot is running — stand down and exit (the cron
+// watchdog retries in 5 min). A stale lock means its holder died: take over.
+function acquireBotLock() {
+  try {
+    if (fs.existsSync(LOCK_FILE)) {
+      const age = Date.now() - fs.statSync(LOCK_FILE).mtimeMs;
+      if (age < 120000) {
+        log(`another bot holds the lock (${Math.round(age / 1000)}s old) — standing down`);
+        return false;
+      }
+    }
+    fs.writeFileSync(LOCK_FILE, String(process.pid));
+    return true;
+  } catch {
+    return true; // filesystem hiccup: better to run than to vanish
+  }
+}
 
 const env = Object.fromEntries(
   fs.readFileSync(APP_ENV, 'utf8').split(/\r?\n/)
@@ -105,9 +127,17 @@ function devotionalBroadcast(row) {
 
 // --- queue worker: instant publishes + dashboard reset requests ---
 async function pollQueue() {
+  // Keep our single-instance lock alive (its mtime proves we are alive).
+  try { fs.writeFileSync(LOCK_FILE, String(process.pid)); } catch {}
+  // The dashboard/API can demand a clean shutdown: exit and let the cron
+  // watchdog boot a fresh bot with current code (credentials are kept).
+  if (fs.existsSync(EXIT_FLAG)) {
+    try { fs.rmSync(EXIT_FLAG, { force: true }); } catch {}
+    log('exit requested — shutting down for a clean watchdog restart');
+    process.exit(0);
+  }
   // The dashboard "Sync from WhatsApp" button writes this flag; the bot
   // re-reads the live group list and removes groups the number has left.
-  const SYNC_FLAG = path.join(APP_TMP, 'whatsapp-sync.request');
   if (fs.existsSync(SYNC_FLAG)) {
     try { fs.rmSync(SYNC_FLAG, { force: true }); } catch {}
     if (connected) {
@@ -237,6 +267,7 @@ function reconnect() {
 }
 
 async function startBot() {
+  if (!acquireBotLock()) { process.exit(0); } // duplicate boot — let the watchdog sort it out
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({ auth: state, version, printQRInTerminal: false, markOnlineOnConnect: false });
