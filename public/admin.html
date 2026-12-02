@@ -789,7 +789,7 @@ async function loadWhatsappConnection() {
              <img alt="WhatsApp pairing QR" src="data:image/png;base64,${data.qr}" style="width:200px; max-width:100%; border-radius:12px; border:1px solid var(--line)">
              <div class="hint" style="flex:1; min-width:220px">On the bot phone: <b>WhatsApp → Settings → Linked devices → Link a device</b> — scan within ~60 seconds. This QR refreshes itself; if the phone says it expired, wait a moment and scan the next one. Use a dedicated ministry number, not your personal line.</div>
            </div>`
-        : `<div class="hint">Bot process not reachable yet — the watchdog starts it within a few minutes. This page retries automatically.</div>`;
+        : `<div class="hint">${data.stale ? 'The previous QR expired — the bot is retrying and a fresh one appears here within a minute (this page refreshes itself).' : 'Bot process not reachable yet — the watchdog starts it within a few minutes. This page retries automatically.'}</div>`;
       if (!waQrTimer) waQrTimer = setInterval(loadWhatsappConnection, 10000);
     }
   } catch (e) { /* transient; retried by the timer */ }

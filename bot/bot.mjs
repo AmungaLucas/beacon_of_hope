@@ -45,6 +45,7 @@ let sentToday = 0;
 let sentDay = new Date().toISOString().slice(0, 10);
 let coolingUntil = 0;
 let reconnectDelay = BACKOFF_BASE;
+let everLinked = false; // once linked this session; false again after a wipe (re-pair mode)
 let lastWaActivity = Date.now(); // any connection.update refreshes this
 const BOOT_AT = new Date().toISOString();
 
@@ -120,6 +121,7 @@ async function pollQueue() {
     try { fs.rmSync(RESET_FLAG, { force: true }); } catch {}
     log('reset requested from the dashboard');
     connected = false;
+    everLinked = false;
     heartbeat();
     wipeSession('dashboard reset');
     reconnect();
@@ -200,8 +202,12 @@ async function syncGroups() {
 // --- connection lifecycle with backoff + self-healing ---
 function reconnect() {
   if (sock) { try { sock.end(); } catch {} sock = null; }
+  // While pairing (never linked, or just wiped) retry fast so a QR is almost
+  // always on screen; once linked, back off politely to stay under the
+  // hosting account's process cap.
+  const cap = everLinked ? BACKOFF_MAX : 30000;
   setTimeout(() => startBot().catch((e) => log('restart failed:', e.message)), reconnectDelay);
-  reconnectDelay = Math.min(reconnectDelay * 2, BACKOFF_MAX); // 10s → 20s → 40s → … → 5min cap
+  reconnectDelay = Math.min(reconnectDelay * 2, cap); // 10s → 20s → 40s → … → cap
 }
 
 async function startBot() {
@@ -221,6 +227,7 @@ async function startBot() {
     }
     if (connection === 'open') {
       connected = true;
+      everLinked = true;
       reconnectDelay = BACKOFF_BASE; // healthy again
       const phone = sock.user?.id?.split(':')[0] || null;
       log('✅ connected as', phone);
@@ -233,6 +240,7 @@ async function startBot() {
       const code = new Boom(lastDisconnect?.error)?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         // Unlinked from the phone: wipe and re-pair with a fresh QR automatically.
+        everLinked = false;
         wipeSession('loggedOut (device unlinked)');
         reconnect();
       } else {

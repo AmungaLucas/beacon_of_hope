@@ -7,7 +7,7 @@
 // active groups, and the admin endpoints the dashboard uses. The webhook
 // gateway below remains as an optional fallback for hosted services.
 import { Router } from 'express';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { exec, query } from './db.js';
 import { config } from './config.js';
@@ -178,14 +178,21 @@ whatsappRouter.get(
 );
 
 // Pairing QR for the dashboard: served only while the bot is NOT linked, so a
-// linked session never exposes a scannable credential.
+// linked session never exposes a scannable credential. A QR older than ~90 s
+// has expired on WhatsApp's side (Baileys rotates them every 20-60 s) — hide
+// stale ones instead of showing an unscannable code between bot retries.
 whatsappRouter.get(
   '/whatsapp/qr',
   asyncHandler(async (_req, res) => {
     const bot = botState();
     let qr = null;
+    let stale = false;
     if (!bot.linked) {
-      try { qr = readFileSync(BOT_QR).toString('base64'); } catch { qr = null; }
+      try {
+        const age = Date.now() - statSync(BOT_QR).mtimeMs;
+        if (age < 90000) qr = readFileSync(BOT_QR).toString('base64');
+        else stale = true;
+      } catch { qr = null; }
     }
     res.json({
       linked: Boolean(bot.linked),
@@ -193,6 +200,7 @@ whatsappRouter.get(
       connectedAt: bot.connectedAt || null,
       phone: bot.phone || null,
       qr,
+      stale,
     });
   }),
 );
