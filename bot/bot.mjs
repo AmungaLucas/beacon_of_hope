@@ -105,6 +105,17 @@ function devotionalBroadcast(row) {
 
 // --- queue worker: instant publishes + dashboard reset requests ---
 async function pollQueue() {
+  // The dashboard "Sync from WhatsApp" button writes this flag; the bot
+  // re-reads the live group list and removes groups the number has left.
+  const SYNC_FLAG = path.join(APP_TMP, 'whatsapp-sync.request');
+  if (fs.existsSync(SYNC_FLAG)) {
+    try { fs.rmSync(SYNC_FLAG, { force: true }); } catch {}
+    if (connected) {
+      log('group re-sync requested from the dashboard');
+      await syncGroups();
+    }
+    return;
+  }
   // The dashboard "Restart bot" writes this flag; the bot closes and reopens
   // its socket WITHOUT wiping credentials (no re-scan needed).
   const RESTART_FLAG = path.join(APP_TMP, 'whatsapp-restart.request');
@@ -186,14 +197,29 @@ async function syncGroups() {
   try {
     const groups = await sock.groupFetchAllParticipating();
     const list = Object.values(groups || {});
+    const liveJids = [];
     for (const g of list) {
+      liveJids.push(g.id);
       await db.execute(
-        `INSERT IGNORE INTO whatsapp_groups (id, jid, name, active, created_at, updated_at)
-         VALUES (UUID(), ?, ?, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        `INSERT INTO whatsapp_groups (id, jid, name, active, created_at, updated_at)
+         VALUES (UUID(), ?, ?, 0, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))
+         ON DUPLICATE KEY UPDATE name = VALUES(name), updated_at = UTC_TIMESTAMP(3)`,
         [g.id, (g.subject || '').slice(0, 150)],
       );
     }
-    log('group sync:', list.length, 'group(s) mirrored to the dashboard');
+    // Groups that vanished from WhatsApp (left/removed, or rows left over from
+    // an earlier linked number) are deleted, so the dashboard shows exactly
+    // what the current number sees. Guarded on a non-empty live list so a
+    // socket hiccup can never wipe the table.
+    let removed = 0;
+    if (list.length) {
+      const [del] = await db.execute(
+        `DELETE FROM whatsapp_groups WHERE jid NOT IN (${liveJids.map(() => '?').join(',')})`,
+        liveJids,
+      );
+      removed = del.affectedRows;
+    }
+    log('group sync:', list.length, 'group(s) live —', removed, 'stale row(s) removed');
   } catch (e) {
     log('group sync failed:', e?.message);
   }

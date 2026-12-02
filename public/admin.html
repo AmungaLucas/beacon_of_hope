@@ -385,12 +385,15 @@
         <section class="panel">
           <div class="bar">
             <h2 style="margin:0; flex:1">Groups</h2>
+            <button class="mini" id="waGroupsSync">Sync from WhatsApp</button>
             <button class="mini" id="waGroupsReload">Reload</button>
           </div>
-          <div class="hint">The Baileys bot lists every WhatsApp group it has joined here
-            (it syncs them once linked). <b>Active</b> groups receive publishes. A daily
-            time (Africa/Nairobi) turns the group into a scheduled morning devotion instead of
-            an instant post. Category filters which devotional fits that group (empty = all).</div>
+          <div class="hint">The bot mirrors exactly the groups your linked number is in —
+            <b>Sync from WhatsApp</b> refreshes the list now (left groups are removed
+            automatically on every reconnect too). <b>Active</b> groups receive publishes.
+            A daily time (Africa/Nairobi) turns the group into a scheduled morning devotion
+            instead of an instant post. Category filters which devotional fits that group
+            (empty = all). <b>Test</b> sends a one-off check message to that group.</div>
           <div class="scroll" style="margin-top:10px"><table id="waGroupsTable">
             <thead><tr><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr></thead>
             <tbody></tbody>
@@ -812,11 +815,30 @@ async function loadWhatsappGroups() {
         <td><input value="${esc(g.category || '')}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
         <td><input type="time" value="${esc(g.sendTime || '')}" data-watime="${g.id}" style="max-width:110px"></td>
         <td><input type="checkbox" data-waactive="${g.id}" ${g.active ? 'checked' : ''}></td>
-        <td><button class="mini primary" data-wasave="${g.id}">Save</button></td>
+        <td style="white-space:nowrap"><button class="mini primary" data-wasave="${g.id}">Save</button> <button class="mini" data-watest="${g.id}">Test</button></td>
       </tr>`).join('')
-      || '<tr><td colspan="5" class="muted">No groups yet — link the bot (see the WhatsApp notes) and it will sync the groups it joins.</td></tr>';
+      || '<tr><td colspan="5" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>';
     window.__waGroups = data.items;
   } catch (e) { if (e.message !== 'auth') $('waGroupsMsg').textContent = '⚠ ' + e.message; }
+}
+async function syncWhatsappGroups() {
+  await withBusy($('waGroupsSync'), 'Syncing…', async () => {
+    try {
+      const r = await api('/studio/whatsapp/groups/sync', { method: 'POST' });
+      $('waGroupsMsg').textContent = r.note || 'Sync queued.';
+      setTimeout(loadWhatsappGroups, 8000);
+    } catch (e) { if (e.message !== 'auth') $('waGroupsMsg').textContent = '⚠ ' + e.message; }
+  });
+}
+async function testWhatsappSend(id) {
+  const group = (window.__waGroups || []).find((g) => g.id === id);
+  if (!group) return;
+  await withBusy(document.querySelector(`[data-watest="${id}"]`), 'Queuing…', async () => {
+    try {
+      const r = await api('/studio/whatsapp/test-send', { method: 'POST', body: JSON.stringify({ target: group.jid, name: group.name }) });
+      $('waGroupsMsg').textContent = r.note || 'Test queued.';
+    } catch (e) { if (e.message !== 'auth') $('waGroupsMsg').textContent = '⚠ ' + e.message; }
+  });
 }
 async function saveWhatsappGroup(id) {
   const group = (window.__waGroups || []).find((g) => g.id === id);
@@ -953,7 +975,11 @@ $('aiEntSave').addEventListener('click', grantAi);
 $('aiEntTable').addEventListener('click', (e) => { if (e.target?.dataset?.revoke) revokeAi(e.target.dataset.revoke); });
 $('waFlush').addEventListener('click', waFlush);
 $('waGroupsReload').addEventListener('click', loadWhatsappGroups);
-$('waGroupsTable').addEventListener('click', (e) => { if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave); });
+$('waGroupsSync').addEventListener('click', syncWhatsappGroups);
+$('waGroupsTable').addEventListener('click', (e) => {
+  if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave);
+  if (e.target?.dataset?.watest) testWhatsappSend(e.target.dataset.watest);
+});
 
 fillBooks();
 if (token && me) api('/auth/me').then((user) => { me = user; localStorage.setItem('boh-studio-me', JSON.stringify(me)); showDash(); }).catch(() => {});

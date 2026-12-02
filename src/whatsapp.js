@@ -18,6 +18,7 @@ const MAX_ATTEMPTS = 10;
 const BOT_HEARTBEAT = path.join(process.cwd(), 'tmp', 'whatsapp-bot.json');
 const BOT_QR = path.join(process.cwd(), '..', '..', 'whatsapp-bot', 'qr.png');
 const BOT_RESET_FLAG = path.join(process.cwd(), 'tmp', 'whatsapp-reset.request');
+const BOT_SYNC_FLAG = path.join(process.cwd(), 'tmp', 'whatsapp-sync.request');
 
 export function whatsappConfigured() {
   return Boolean(config.whatsapp.webhookUrl && config.whatsapp.groupJid);
@@ -216,6 +217,42 @@ whatsappRouter.post(
     } catch (e) {
       throw new ApiError(503, 'Could not reach the bot (is it running?): ' + e.message, 'BOT_UNREACHABLE');
     }
+  }),
+);
+
+// Re-sync trigger: leaves a flag file the bot consumes within 20 s — it
+// re-reads the live group list from WhatsApp and removes anything the number
+// has left (shared filesystem IPC, no shell needed).
+whatsappRouter.post(
+  '/whatsapp/groups/sync',
+  asyncHandler(async (_req, res) => {
+    try {
+      writeFileSync(BOT_SYNC_FLAG, String(Date.now()));
+      res.json({ ok: true, note: 'Sync queued — the list refreshes within 20 seconds (bot must be linked).' });
+    } catch (e) {
+      throw new ApiError(503, 'Could not reach the bot (is it running?): ' + e.message, 'BOT_UNREACHABLE');
+    }
+  }),
+);
+
+const TARGET_RE = /^\d+(-\d+)?@g\.us$|^\d+@s\.whatsapp\.net$/;
+
+// One-off delivery check: queues a short test message to the chosen group.
+// The bot picks it up from the queue within ~20 s and reports back in-group.
+whatsappRouter.post(
+  '/whatsapp/test-send',
+  asyncHandler(async (req, res) => {
+    const target = String(req.body?.target || '').trim();
+    if (!TARGET_RE.test(target)) throw new ApiError(400, 'Pick a group from the list first.', 'TARGET_INVALID');
+    const name = cleanText(req.body?.name, 100);
+    const text = `✅ *Beacon of Hope bot test*${name ? ` — ${name}` : ''}\nDelivery works. Publishes to this group will arrive from the dashboard.`;
+    const id = uuid();
+    await exec(
+      `INSERT INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
+       VALUES (?, 'test', ?, ?, 'queued', 0, NULL, NULL, ?, NULL)`,
+      [id, target, text, nowIso()],
+    );
+    res.json({ ok: true, id, note: 'Test queued — it lands in the group within ~20 seconds (bot must be linked).' });
   }),
 );
 
