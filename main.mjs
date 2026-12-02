@@ -1,7 +1,7 @@
 // Beacon of Hope API — startup file for the cPanel Node.js application.
 // Passenger injects PORT; the app listens on it (or 3000 locally).
 import { createServer } from 'node:http';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createApp } from './src/app.js';
 import { init as initDb } from './src/db.js';
 import { startGivingSweep } from './src/giving.js';
@@ -19,8 +19,9 @@ mkdirSync('./data', { recursive: true });
 // than one bot is ever alive, stop all of them — the cron watchdog then boots
 // exactly one fresh instance (with current code) within 5 minutes.
 function superviseBot() {
+  const bots = [];
+  const killed = [];
   try {
-    const bots = [];
     for (let pid = 1; pid < 40000; pid++) {
       if (pid === process.pid) continue;
       try { process.kill(pid, 0); } catch { continue; }
@@ -30,10 +31,17 @@ function superviseBot() {
       } catch { /* unreadable (sandboxed view) — treat as invisible */ }
     }
     if (bots.length > 1) {
-      console.log(`bot supervisor: ${bots.length} bot processes found (${bots.join(', ')}) — stopping all; the cron watchdog will start one`);
-      for (const pid of bots) { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } }
+      for (const pid of bots) {
+        try { process.kill(pid, 'SIGKILL'); killed.push(pid); } catch (e) { killed.push(`${pid}:${e.code}`); }
+      }
+      console.log(`bot supervisor: ${bots.length} bot processes (${bots.join(', ')}) — stopped [${killed.join(', ')}]; the cron watchdog will start one`);
     }
   } catch { /* supervision must never break the app */ }
+  // Report what this process can actually see/kill — written even when the
+  // list is empty, so the hosting sandbox's visibility is measurable.
+  try {
+    writeFileSync('./tmp/bot-supervisor.json', JSON.stringify({ at: new Date().toISOString(), visible: bots, killed }));
+  } catch { /* reporting is best-effort */ }
 }
 setInterval(superviseBot, 30000);
 setTimeout(superviseBot, 5000);
