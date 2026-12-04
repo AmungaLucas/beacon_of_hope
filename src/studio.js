@@ -4,6 +4,7 @@
 // published work, manage roles, AI entitlements, and finance reports. Role
 // changes and entitlement adjustments are audited.
 import { Router } from 'express';
+import { randomBytes } from 'node:crypto';
 import { exec, query } from './db.js';
 import { config } from './config.js';
 import { requireRole } from './auth.js';
@@ -17,11 +18,13 @@ import {
   devotionalToApi,
   donationToApi,
   getTikTokVideoId,
+  hashPassword,
   isIsoDateTime,
   likePattern,
   nowIso,
   utcDateToday,
   uuid,
+  verifyPassword,
 } from './util.js';
 import { addDays } from './streak.js';
 
@@ -510,6 +513,84 @@ studioRouter.put(
     await exec('UPDATE users SET role = ?, updated_at = ? WHERE id = ?', [role, nowIso(), req.params.id]);
     await audit(req.user.id, 'account.role', req.params.id, { from: rows[0].role, to: role });
     res.json({ ok: true, role });
+  }),
+);
+
+// --- Studio settings: own password, team accounts with shareable credentials ---
+// There is no mail service on this box, so invitations work the way the team
+// actually communicates: the dashboard generates a one-time temporary password
+// and a copy-ready WhatsApp welcome message; the member changes it on first
+// sign-in at their own pace.
+
+function tempPassword() {
+  // base64url of 12 random bytes: ~96 bits, 16 URL-safe characters.
+  return randomBytes(12).toString('base64url');
+}
+
+studioRouter.post(
+  '/settings/password',
+  asyncHandler(async (req, res) => {
+    const current = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const next = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (next.length < 8 || next.length > 128)
+      throw new ApiError(400, 'Use a password of at least 8 characters.', 'PASSWORD_WEAK');
+    const rows = await query('SELECT password_hash FROM users WHERE id = ?', [req.user.id]);
+    if (!rows.length) throw new ApiError(404, 'Account not found.', 'NOT_FOUND');
+    if (!(await verifyPassword(current, rows[0].password_hash)))
+      throw new ApiError(401, 'Your current password is not correct.', 'INVALID_CREDENTIALS');
+    await exec('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      await hashPassword(next),
+      nowIso(),
+      req.user.id,
+    ]);
+    await audit(req.user.id, 'account.password', req.user.id);
+    res.json({ ok: true });
+  }),
+);
+
+studioRouter.post(
+  '/settings/users',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const name = cleanText(req.body?.name, 80);
+    const email = cleanText(req.body?.email, 254).toLowerCase();
+    const role = req.body?.role;
+    if (!name) throw new ApiError(400, 'Enter the team member’s name.', 'NAME_REQUIRED');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+      throw new ApiError(400, 'Enter a valid email address.', 'EMAIL_INVALID');
+    if (!['user', 'editor', 'admin'].includes(role))
+      throw new ApiError(400, 'Choose a role for the new account.', 'ROLE_INVALID');
+    const existing = await query('SELECT id FROM users WHERE email = ?', [email]);
+    if (existing.length)
+      throw new ApiError(409, 'An account with this email already exists.', 'EMAIL_TAKEN');
+    const id = uuid();
+    const password = tempPassword();
+    const now = nowIso();
+    await exec(
+      'INSERT INTO users (id, name, email, password_hash, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [id, name, email, await hashPassword(password), role, now, now],
+    );
+    await audit(req.user.id, 'account.create', id, { email, role });
+    res.status(201).json({ ok: true, user: { id, name, email, role }, tempPassword: password });
+  }),
+);
+
+studioRouter.post(
+  '/settings/users/:id/reset-password',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT id FROM users WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That account was not found.', 'NOT_FOUND');
+    const password = tempPassword();
+    await exec('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [
+      await hashPassword(password),
+      nowIso(),
+      req.params.id,
+    ]);
+    // Signing out everywhere forces the member onto the new credentials.
+    await exec('DELETE FROM sessions WHERE user_id = ?', [req.params.id]);
+    await audit(req.user.id, 'account.password-reset', req.params.id);
+    res.json({ ok: true, tempPassword: password });
   }),
 );
 

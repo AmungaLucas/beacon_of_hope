@@ -5318,6 +5318,135 @@ textarea {
             </section>
           </div>
 
+          <div id="sec-settings" class="sec">
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">BEACON OF HOPE STUDIO</span>
+                <h1>Settings</h1>
+                <p class="page-sub">
+                  Your account, your team, and the look of this studio.
+                </p>
+              </div>
+            </div>
+            <section class="panel">
+              <div class="bar">
+                <h2 style="margin:0; flex:1">My account</h2>
+              </div>
+              <div class="hint" id="settingsWho">Loading your account…</div>
+              <div class="grid2" style="margin-top:12px">
+                <div>
+                  <label class="f" for="settingsCur">Current password</label
+                  ><input id="settingsCur" type="password" autocomplete="current-password" />
+                </div>
+                <div>
+                  <label class="f" for="settingsNew">New password</label
+                  ><input id="settingsNew" type="password" autocomplete="new-password" placeholder="At least 8 characters" />
+                </div>
+                <div>
+                  <label class="f" for="settingsNew2">Repeat new password</label
+                  ><input id="settingsNew2" type="password" autocomplete="new-password" />
+                </div>
+              </div>
+              <div class="bar" style="margin-top:12px">
+                <button class="btn primary" id="settingsPwSave" type="button">
+                  Change password
+                </button>
+              </div>
+              <div class="ok" id="settingsPwMsg"></div>
+            </section>
+            <section class="panel" id="settingsTeamPanel">
+              <div class="bar">
+                <h2 style="margin:0; flex:1">Team &amp; permissions</h2>
+              </div>
+              <div class="hint">
+                Create accounts for your team and hand over the credentials on
+                WhatsApp — there is no email service here, so the studio
+                writes the welcome message for you to copy. Roles: <b>Reader</b>
+                (app only), <b>Editor</b> (drafts and reviews),
+                <b>Administrator</b> (everything, including this page). Every
+                change is audited.
+              </div>
+              <div class="grid2" style="margin-top:12px">
+                <div>
+                  <label class="f" for="settingsName">Name</label
+                  ><input id="settingsName" placeholder="Jane Wanjiru" />
+                </div>
+                <div>
+                  <label class="f" for="settingsEmail">Email (their sign-in)</label
+                  ><input id="settingsEmail" type="email" placeholder="jane@beaconofhope.ke" />
+                </div>
+                <div>
+                  <label class="f" for="settingsRole">Role</label
+                  ><select id="settingsRole" data-ui-select>
+                    <option value="editor">Editor</option>
+                    <option value="admin">Administrator</option>
+                    <option value="user">Reader</option>
+                  </select>
+                </div>
+              </div>
+              <div class="bar" style="margin-top:12px">
+                <button class="btn primary" id="settingsCreate" type="button">
+                  Create account &amp; prepare credentials
+                </button>
+              </div>
+              <div class="ok" id="settingsTeamMsg"></div>
+              <div class="scroll" style="margin-top:14px">
+                <table id="settingsUsersTable">
+                  <thead>
+                    <tr>
+                      <th>Member</th>
+                      <th>Email</th>
+                      <th>Role</th>
+                      <th>Joined</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+            <section class="panel">
+              <div class="bar">
+                <h2 style="margin:0; flex:1">Themes</h2>
+              </div>
+              <div class="hint">
+                The studio’s palette and light/dark mode. Your choice is kept on
+                this device.
+              </div>
+              <div
+                class="bar"
+                id="settingsPalettes"
+                style="flex-wrap:wrap; gap:8px; margin-top:12px"
+              ></div>
+              <div class="bar" style="gap:8px; margin-top:8px">
+                <button class="btn small" data-mode="light" type="button">
+                  Light
+                </button>
+                <button class="btn small" data-mode="dark" type="button">
+                  Dark
+                </button>
+              </div>
+              <div class="hint" style="margin-top:10px">
+                The mobile app ships its own reading themes — Evergreen,
+                Ocean, Plum and Sand — which members pick in the app under
+                Settings; they are independent of this studio.
+              </div>
+            </section>
+            <section class="panel">
+              <div class="bar">
+                <h2 style="margin:0; flex:1">Editors’ dashboard</h2>
+                <span class="chip">Coming soon</span>
+              </div>
+              <div class="hint">
+                A dedicated workspace for editors is planned: their own queue
+                of drafts, review checklists, publishing slots and per-editor
+                statistics. Administrators will manage editors and follow their
+                output from here. Until then, editors work in Devotionals and
+                Inspirations and submit for review as usual.
+              </div>
+            </section>
+          </div>
+
           <div id="sec-finances" class="sec">
             <div class="page-heading">
               <div>
@@ -5434,71 +5563,162 @@ textarea {
                 </p>
               </div>
             </div>
-            <section class="panel">
-              <div class="bar">
-                <h2 style="margin:0; flex:1">Connection</h2>
-              </div>
-              <div id="waConnBody">
+            <section class="panel" id="waStatusPanel">
+              <div id="waStatusBar">
                 <div class="hint">Checking bot status…</div>
               </div>
-              <div class="ok" id="waMsg"></div>
             </section>
-            <section class="panel">
-              <div class="bar">
-                <h2 style="margin:0; flex:1">Groups</h2>
-                <button class="btn small" id="waGroupsSync">
-                  Sync from WhatsApp
-                </button>
-                <button class="btn small" id="waGroupsReload">Reload</button>
-              </div>
-              <div class="hint">
-                The bot mirrors exactly the groups your linked number is in —
-                <b>Sync from WhatsApp</b> refreshes the list now (left groups
-                are removed automatically on every reconnect too).
-                <b>Active</b> groups receive publishes. A daily time
-                (Africa/Nairobi) turns the group into a scheduled morning
-                devotion instead of an instant post. Category filters which
-                devotional fits that group (empty = all). <b>Test</b> sends a
-                one-off check message to that group.
-              </div>
-              <div class="scroll" style="margin-top:10px">
-                <table id="waGroupsTable">
-                  <thead>
-                    <tr>
-                      <th>Group</th>
-                      <th>Category</th>
-                      <th>Daily time</th>
-                      <th>Active</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-              <div class="ok" id="waGroupsMsg"></div>
-            </section>
-            <section class="panel">
-              <div class="bar">
-                <h2 style="margin:0; flex:1">Broadcast queue</h2>
-                <button class="btn small" id="waFlush">Send queued now</button>
-              </div>
-              <div class="hint" id="waConfig"></div>
-              <div class="scroll" style="margin-top:10px">
-                <table id="waTable">
-                  <thead>
-                    <tr>
-                      <th>When</th>
-                      <th>Kind</th>
-                      <th>Group</th>
-                      <th>Status</th>
-                      <th>Attempts</th>
-                      <th>Detail</th>
-                    </tr>
-                  </thead>
-                  <tbody></tbody>
-                </table>
-              </div>
-            </section>
+            <div
+              class="bar"
+              role="tablist"
+              aria-label="WhatsApp sections"
+              style="gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 10px; margin-bottom: 14px"
+            >
+              <button
+                class="btn small primary"
+                id="waTabGroups"
+                role="tab"
+                aria-selected="true"
+                type="button"
+              >
+                Groups
+              </button>
+              <button
+                class="btn small"
+                id="waTabQueue"
+                role="tab"
+                aria-selected="false"
+                type="button"
+              >
+                Queue
+              </button>
+              <button
+                class="btn small"
+                id="waTabPair"
+                role="tab"
+                aria-selected="false"
+                type="button"
+              >
+                Pairing &amp; settings
+              </button>
+            </div>
+            <div id="waPaneGroups">
+              <section class="panel">
+                <div class="bar">
+                  <h2 style="margin: 0; flex: 1">Send a message now</h2>
+                  <button class="btn small" id="waComposeAll" type="button">
+                    Tick active groups
+                  </button>
+                  <button class="btn small" id="waComposeClear" type="button">
+                    Clear
+                  </button>
+                </div>
+                <div class="hint">
+                  Tick the groups that should receive this message (the
+                  <b>Send</b> column in the table below), write it, and press
+                  <b>Send to selected</b>. The bot delivers with the same
+                  pacing as publishes.
+                </div>
+                <textarea
+                  id="waComposeText"
+                  rows="5"
+                  maxlength="3500"
+                  placeholder="Type the message to send to the selected groups…"
+                  style="margin-top: 10px"
+                ></textarea>
+                <div class="bar" style="margin-top: 10px">
+                  <button class="btn primary" id="waComposeSend" type="button">
+                    Send to selected
+                  </button>
+                  <span class="hint" id="waComposeCount"
+                    >No groups ticked yet.</span
+                  >
+                </div>
+                <div class="ok" id="waComposeMsg"></div>
+              </section>
+              <section class="panel">
+                <div class="bar">
+                  <h2 style="margin:0; flex:1">Groups</h2>
+                  <button class="btn small" id="waGroupsSync">
+                    Sync from WhatsApp
+                  </button>
+                  <button class="btn small" id="waGroupsReload">Reload</button>
+                </div>
+                <div class="hint">
+                  The bot mirrors exactly the groups your linked number is in —
+                  <b>Sync from WhatsApp</b> refreshes the list now (left groups
+                  are removed automatically on every reconnect too).
+                  <b>Active</b> groups receive publishes. A daily time
+                  (Africa/Nairobi) turns the group into a scheduled morning
+                  devotion instead of an instant post. Category filters which
+                  devotional fits that group (empty = all). <b>Test</b> sends a
+                  one-off check message to that group. The <b>Send</b> checkbox
+                  selects who receives a message written above.
+                </div>
+                <div class="scroll" style="margin-top:10px">
+                  <table id="waGroupsTable">
+                    <thead>
+                      <tr>
+                        <th title="Tick to include this group in the message above">Send</th>
+                        <th>Group</th>
+                        <th>Category</th>
+                        <th>Daily time</th>
+                        <th>Active</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="ok" id="waGroupsMsg"></div>
+              </section>
+            </div>
+            <div id="waPaneQueue" style="display: none">
+              <section class="panel">
+                <div class="bar">
+                  <h2 style="margin:0; flex:1">Broadcast queue</h2>
+                  <button class="btn small" id="waFlush">Send queued now</button>
+                </div>
+                <div class="hint" id="waConfig"></div>
+                <div class="scroll" style="margin-top:10px">
+                  <table id="waTable">
+                    <thead>
+                      <tr>
+                        <th>When</th>
+                        <th>Kind</th>
+                        <th>Group</th>
+                        <th>Status</th>
+                        <th>Attempts</th>
+                        <th>Detail</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="hint" style="margin-top: 8px">
+                  Queued rows can be <b>edited</b> or <b>removed</b> until the
+                  bot sends them; already-sent rows stay for the record.
+                </div>
+              </section>
+            </div>
+            <div id="waPanePair" style="display: none">
+              <section class="panel">
+                <div class="bar">
+                  <h2 style="margin:0; flex:1">Connection &amp; pairing</h2>
+                </div>
+                <div id="waConnBody">
+                  <div class="hint">Checking bot status…</div>
+                </div>
+                <div class="ok" id="waMsg"></div>
+                <div class="hint" style="margin-top: 10px">
+                  Everything about pairing lives here: the QR, the reset
+                  button, and the instructions. While the phone is linked you
+                  never need this tab — publishes and composed messages deliver
+                  automatically.
+                </div>
+              </section>
+            </div>
           </div>
 
           <div id="sec-thoughts" class="sec">
@@ -5722,6 +5942,33 @@ textarea {
         <button class="btn secondary" data-dialog-close data-initial-focus>
           Cancel</button
         ><button class="btn primary" id="roleSave">Update role</button>
+      </div>
+    </dialog>
+    <dialog
+      class="ui-dialog confirm"
+      id="credentialsDialog"
+      aria-labelledby="credentialsTitle"
+    >
+      <div class="modal-head">
+        <h2 id="credentialsTitle">Credentials ready</h2>
+      </div>
+      <div class="modal-body">
+        <p class="hint">
+          Copy this WhatsApp message and send it to the team member. The
+          temporary password is shown once — they change it after signing in.
+        </p>
+        <textarea
+          id="credentialsMsg"
+          rows="9"
+          readonly
+          style="width: 100%; font-family: monospace; font-size: 13px"
+        ></textarea>
+        <p class="err" id="credentialsError" role="alert"></p>
+      </div>
+      <div class="modal-foot">
+        <button class="btn secondary" data-dialog-close data-initial-focus>
+          Close</button
+        ><button class="btn primary" id="credentialsCopy">Copy message</button>
       </div>
     </dialog>
     <script>
@@ -7100,9 +7347,29 @@ function devFormPayload() {
 
 /* ====== whatsapp ====== */
 let waQrTimer = null;
+function renderWaStatus(bot) {
+  const bar = $("waStatusBar");
+  if (!bar) return;
+  if (bot.linked)
+    bar.innerHTML =
+      `<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
+         <span class="chip success">📱 Phone linked${bot.phone ? " · +" + esc(bot.phone) : ""}</span>
+         <span class="hint">Publishes and composed messages deliver automatically.</span>
+       </div>`;
+  else
+    bar.innerHTML =
+      `<div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center">
+         <span class="chip">📵 Phone not linked — broadcasts are queued but not sent</span>
+         <button class="btn small primary" id="waLinkPhone" type="button">Link phone</button>
+       </div>`;
+  const link = $("waLinkPhone");
+  if (link)
+    link.addEventListener("click", () => waTabShow("pair"));
+}
 async function loadWhatsappConnection() {
   try {
     const data = await api("/studio/whatsapp/qr");
+    renderWaStatus(data);
     if (data.linked) {
       if (waQrTimer) {
         clearInterval(waQrTimer);
@@ -7143,14 +7410,112 @@ async function performWaReset() {
     }
   });
 }
+/* --- WhatsApp page tabs, queue editing, composed sends --- */
+function waTabShow(name) {
+  const panes = { groups: "waPaneGroups", queue: "waPaneQueue", pair: "waPanePair" };
+  for (const [key, pane] of Object.entries(panes))
+    $(pane).style.display = key === name ? "" : "none";
+  const tabs = { groups: "waTabGroups", queue: "waTabQueue", pair: "waTabPair" };
+  for (const [key, btn] of Object.entries(tabs)) {
+    $(btn).classList.toggle("primary", key === name);
+    $(btn).setAttribute("aria-selected", String(key === name));
+  }
+  if (name === "queue" && !window.__waQueue) loadWhatsapp();
+}
+function updateWaComposeCount() {
+  const boxes = document.querySelectorAll("[data-wasend]");
+  const ticked = [...boxes].filter((b) => b.checked).length;
+  const out = $("waComposeCount");
+  if (out)
+    out.textContent = boxes.length
+      ? ticked
+        ? `${ticked} of ${boxes.length} groups ticked.`
+        : "No groups ticked yet — tick the Send column below."
+      : "Link the bot and sync groups to choose recipients.";
+}
+async function waComposeSend() {
+  const text = $("waComposeText").value.trim();
+  const targets = [...document.querySelectorAll("[data-wasend]:checked")].map(
+    (b) => b.dataset.wasend,
+  );
+  await withBusy($("waComposeSend"), "Queuing…", async () => {
+    try {
+      const r = await api("/studio/whatsapp/send", {
+        method: "POST",
+        body: JSON.stringify({ text, targets }),
+      });
+      $("waComposeMsg").textContent = r.note || "Queued.";
+      $("waComposeText").value = "";
+      await loadWhatsapp();
+    } catch (e) {
+      if (e.message !== "auth") $("waComposeMsg").textContent = "⚠ " + e.message;
+    }
+  });
+}
+async function waQueueEdit(id) {
+  window.__waQueueEditing = id;
+  renderWhatsappQueue(window.__waQueue || []);
+  const box = $("waEditBox");
+  if (box) {
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  }
+}
+function waQueueCancel() {
+  window.__waQueueEditing = null;
+  renderWhatsappQueue(window.__waQueue || []);
+}
+async function waQueueSave(id) {
+  const box = $("waEditBox");
+  const text = box ? box.value.trim() : "";
+  await withBusy(
+    document.querySelector(`[data-waedit-save="${id}"]`),
+    "Saving…",
+    async () => {
+      try {
+        await api("/studio/whatsapp/queue/" + encodeURIComponent(id), {
+          method: "PATCH",
+          body: JSON.stringify({ text }),
+        });
+        window.__waQueueEditing = null;
+        $("waConfig").textContent = "Queued broadcast updated.";
+        await loadWhatsapp();
+      } catch (e) {
+        if (e.message !== "auth") $("waConfig").textContent = "⚠ " + e.message;
+      }
+    },
+  );
+}
+async function waQueueDelete(id) {
+  if (
+    !(await confirmChange(
+      "Remove this queued broadcast?",
+      "It will not be sent. Already-sent broadcasts stay for the record.",
+      "Remove",
+    ))
+  )
+    return;
+  try {
+    await api("/studio/whatsapp/queue/" + encodeURIComponent(id), {
+      method: "DELETE",
+    });
+    $("waConfig").textContent = "Queued broadcast removed.";
+    await loadWhatsapp();
+  } catch (e) {
+    if (e.message !== "auth") $("waConfig").textContent = "⚠ " + e.message;
+  }
+}
 async function loadWhatsappGroups() {
   try {
     const data = await api("/studio/whatsapp/groups");
+    $("waGroupsTable").querySelector("thead").innerHTML =
+      '<tr><th title="Tick to include this group in the message above">Send</th><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr>';
     $("waGroupsTable").querySelector("tbody").innerHTML =
       data.items
         .map(
           (g) =>
             `<tr>
+        <td><input type="checkbox" aria-label="Send composed message to ${esc(g.name || g.jid)}" data-wasend="${esc(g.jid)}"></td>
         <td>${esc(g.name || g.jid)}<div class="reason" style="overflow-wrap:anywhere">${esc(g.jid)}</div></td>
         <td><input value="${esc(g.category || "")}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
         <td><input type="text" placeholder="HH:mm" aria-label="Daily delivery time in East Africa Time" value="${esc(g.sendTime || "")}" data-watime="${g.id}" style="max-width:110px"></td>
@@ -7159,8 +7524,9 @@ async function loadWhatsappGroups() {
       </tr>`,
         )
         .join("") ||
-      '<tr><td colspan="5" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>';
+      '<tr><td colspan="6" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>';
     window.__waGroups = data.items;
+    updateWaComposeCount();
   } catch (e) {
     if (e.message !== "auth") $("waGroupsMsg").textContent = "⚠ " + e.message;
   }
@@ -7233,21 +7599,37 @@ async function loadWhatsapp() {
       loadWhatsappGroups(),
       loadWhatsappConnection(),
     ]);
+    window.__waQueue = data.items;
+    renderWaStatus(data.bot || {});
     $("waConfig").innerHTML = data.configured
       ? "Baileys bot linked. Publishes are delivered automatically (the bot also retries queued rows every minute)."
       : "Baileys bot not linked yet — publishes are <b>queued but not sent</b>. Scan the pairing QR once (WhatsApp → Linked devices); the bot then delivers everything. See the WhatsApp notes.";
-    $("waTable").querySelector("tbody").innerHTML =
-      data.items
-        .map(
-          (r) =>
-            `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.target || "—")}</td>` +
-            `<td><span class="chip ${r.status}">${r.status}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || "")}</td></tr>`,
-        )
-        .join("") ||
-      '<tr><td colspan="6" class="muted">No broadcasts queued yet.</td></tr>';
+    renderWhatsappQueue(data.items);
   } catch (e) {
     if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
   }
+}
+function renderWhatsappQueue(items) {
+  const editing = window.__waQueueEditing;
+  $("waTable").querySelector("tbody").innerHTML =
+    items
+      .map((r) => {
+        if (editing === r.id)
+          return `<tr><td colspan="7"><textarea id="waEditBox" rows="6" maxlength="3500" style="width:100%">${esc(
+            r.text || "",
+          )}</textarea><div class="bar" style="margin-top:8px"><button class="mini primary" data-waedit-save="${r.id}">Save changes</button> <button class="mini" data-waedit-cancel="1">Cancel</button></div></td></tr>`;
+        return (
+          `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.target || "—")}</td>` +
+          `<td><span class="chip ${r.status}">${r.status}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || "")}</td>` +
+          `<td style="white-space:nowrap">${
+            r.status === "queued"
+              ? `<button class="mini" data-waedit="${r.id}">Edit</button> <button class="mini danger" data-wadelete="${r.id}">Delete</button>`
+              : ""
+          }</td></tr>`
+        );
+      })
+      .join("") ||
+    '<tr><td colspan="7" class="muted">No broadcasts queued yet.</td></tr>';
 }
 async function performWaFlush() {
   try {
@@ -7261,6 +7643,171 @@ async function performWaFlush() {
     await loadWhatsapp();
   } catch (e) {
     if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
+  }
+}
+
+/* ====== settings ====== */
+let settingsUsers = [];
+async function loadSettings() {
+  $("settingsWho").innerHTML = me
+    ? "Signed in as <b>" + esc(me.name) + "</b> (" + esc(me.email || "—") +
+      ") · role: <b>" +
+      esc({ user: "Reader", editor: "Editor", admin: "Administrator" }[me.role] || me.role) +
+      "</b>."
+    : "Loading your account…";
+  const admin = isAdmin();
+  $("settingsTeamPanel").style.display = admin ? "" : "none";
+  // Palette buttons reuse the studio's appearance system (the shared click
+  // delegation applies the choice and remembers it on this device).
+  const palettes = [
+    ["original", "Teal & slate", "#0c857b"],
+    ["slate", "Slate & charcoal", "#333333"],
+    ["sand", "Sand & saddle", "#8b4513"],
+    ["sage", "Sage & burgundy", "#65000b"],
+    ["mauve", "Mauve meadow", "#677233"],
+  ];
+  const current = document.documentElement.dataset.palette || "original";
+  $("settingsPalettes").innerHTML = palettes
+    .map(
+      ([id, name, color]) =>
+        '<button class="palette-choice" type="button" data-palette-choice="' +
+        id +
+        '" aria-pressed="' +
+        String(id === current) +
+        '"><span class="swatch" style="background:' +
+        color +
+        '"></span><span>' +
+        name +
+        "</span></button>",
+    )
+    .join("");
+  if (admin) await loadSettingsUsers();
+}
+async function loadSettingsUsers() {
+  loadingTable("settingsUsersTable", 5);
+  try {
+    settingsUsers = (await api("/studio/accounts")).items;
+    $("settingsUsersTable").querySelector("tbody").innerHTML =
+      settingsUsers
+        .map(
+          (r) =>
+            "<tr><td><strong>" +
+            esc(r.name) +
+            "</strong>" +
+            (r.id === me.id ? ' <span class="pill">You</span>' : "") +
+            "</td><td>" +
+            esc(r.email) +
+            '</td><td><span class="pill">' +
+            esc({ user: "Reader", editor: "Editor", admin: "Administrator" }[r.role] || r.role) +
+            "</span></td><td>" +
+            esc(when(r.createdAt)) +
+            "</td><td>" +
+            (r.id === me.id
+              ? '<span class="muted">—</span>'
+              : '<button class="mini" data-settings-reset="' + esc(r.id) + '">Reset password</button>') +
+            "</td></tr>",
+        )
+        .join("") ||
+      '<tr><td colspan="5" class="muted">No team accounts yet.</td></tr>';
+  } catch (e) {
+    if (e.message !== "auth") message("settingsTeamMsg", e.message, true);
+  } finally {
+    $("settingsUsersTable").removeAttribute("aria-busy");
+  }
+}
+function showCredentials(title, person, password) {
+  $("credentialsTitle").textContent = title;
+  $("credentialsMsg").value =
+    "🌟 *Beacon of Hope Studio*\n\n" +
+    "Hi " +
+    person.name +
+    ",\n\n" +
+    "Your " +
+    person.role +
+    " account is ready:\n" +
+    "Sign in: https://beacon.jobready.co.ke/admin\n" +
+    "Email: " +
+    person.email +
+    "\n" +
+    "Temporary password: " +
+    password +
+    "\n\n" +
+    "Please sign in and change the password under Settings → My account. Welcome aboard! 🙏";
+  $("credentialsError").textContent = "";
+  UI.showDialog($("credentialsDialog"));
+}
+async function settingsChangePassword() {
+  const current = $("settingsCur").value,
+    next = $("settingsNew").value,
+    again = $("settingsNew2").value;
+  if (next.length < 8) {
+    message("settingsPwMsg", "Use a password of at least 8 characters.", true);
+    return;
+  }
+  if (next !== again) {
+    message("settingsPwMsg", "The new passwords do not match.", true);
+    return;
+  }
+  await withBusy($("settingsPwSave"), "Saving…", async () => {
+    try {
+      await api("/studio/settings/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: current, newPassword: next }),
+      });
+      $("settingsCur").value = $("settingsNew").value = $("settingsNew2").value = "";
+      message("settingsPwMsg", "Password changed.", false);
+    } catch (e) {
+      if (e.message !== "auth") message("settingsPwMsg", e.message, true);
+    }
+  });
+}
+async function settingsCreateUser() {
+  const name = $("settingsName").value.trim(),
+    email = $("settingsEmail").value.trim(),
+    role = $("settingsRole").value;
+  await withBusy($("settingsCreate"), "Creating…", async () => {
+    try {
+      const r = await api("/studio/settings/users", {
+        method: "POST",
+        body: JSON.stringify({ name, email, role }),
+      });
+      $("settingsName").value = $("settingsEmail").value = "";
+      message("settingsTeamMsg", "Account created for " + r.user.name + ".", false);
+      showCredentials(
+        "Credentials for " + r.user.name,
+        { name: r.user.name, email: r.user.email, role: r.user.role },
+        r.tempPassword,
+      );
+      await loadSettingsUsers();
+    } catch (e) {
+      if (e.message !== "auth") message("settingsTeamMsg", e.message, true);
+    }
+  });
+}
+async function settingsResetPassword(id) {
+  const person = settingsUsers.find((r) => r.id === id);
+  if (!person) return;
+  if (
+    !(await confirmChange(
+      "Reset " + person.name + "’s password?",
+      "They are signed out everywhere; generate a new temporary password to share with them.",
+      "Reset password",
+    ))
+  )
+    return;
+  try {
+    const r = await api("/studio/settings/users/" + encodeURIComponent(id) + "/reset-password", {
+      method: "POST",
+      body: "{}",
+    });
+    showCredentials(
+      "New credentials for " + person.name,
+      { name: person.name, email: person.email, role: person.role },
+      r.tempPassword,
+    );
+    UI.toast("Password reset.", "success");
+  } catch (e) {
+    if (e.message !== "auth") message("settingsTeamMsg", e.message, true);
   }
 }
 
@@ -7407,6 +7954,44 @@ $("waGroupsSync").addEventListener("click", syncWhatsappGroups);
 $("waGroupsTable").addEventListener("click", (e) => {
   if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave);
   if (e.target?.dataset?.watest) testWhatsappSend(e.target.dataset.watest);
+});
+$("waTabGroups").addEventListener("click", () => waTabShow("groups"));
+$("waTabQueue").addEventListener("click", () => waTabShow("queue"));
+$("waTabPair").addEventListener("click", () => waTabShow("pair"));
+$("waComposeAll").addEventListener("click", () => {
+  document.querySelectorAll("[data-wasend]").forEach((b) => (b.checked = true));
+  updateWaComposeCount();
+});
+$("waComposeClear").addEventListener("click", () => {
+  document.querySelectorAll("[data-wasend]").forEach((b) => (b.checked = false));
+  updateWaComposeCount();
+});
+$("waComposeSend").addEventListener("click", waComposeSend);
+$("waGroupsTable").addEventListener("change", (e) => {
+  if (e.target?.dataset?.wasend !== undefined) updateWaComposeCount();
+});
+$("waTable").addEventListener("click", (e) => {
+  if (e.target?.dataset?.waedit) waQueueEdit(e.target.dataset.waedit);
+  if (e.target?.dataset?.wadelete) waQueueDelete(e.target.dataset.wadelete);
+  if (e.target?.dataset?.waeditSave) waQueueSave(e.target.dataset.waeditSave);
+  if (e.target?.dataset?.waeditCancel) waQueueCancel();
+});
+$("settingsPwSave").addEventListener("click", settingsChangePassword);
+$("settingsCreate").addEventListener("click", settingsCreateUser);
+$("settingsUsersTable").addEventListener("click", (e) => {
+  if (e.target?.dataset?.settingsReset)
+    settingsResetPassword(e.target.dataset.settingsReset);
+});
+$("credentialsCopy").addEventListener("click", async () => {
+  const box = $("credentialsMsg");
+  try {
+    await navigator.clipboard.writeText(box.value);
+    UI.toast("Copied — paste it on WhatsApp.", "success");
+  } catch {
+    box.focus();
+    box.select();
+    document.execCommand("copy");
+  }
 });
 
 ;
@@ -7683,13 +8268,14 @@ function buildNav() {
       [
         ["ai", "spark", "AI access & plans"],
         ["audit", "clock", "Activity & audit"],
+        ["settings", "palette", "Settings"],
       ],
     ],
   ];
   $("nav").innerHTML = groups
     .map(([label, items]) => {
       const rows = items.filter(
-        ([id]) => isAdmin() || ["devotions", "inspirations", "thoughts"].includes(id),
+        ([id]) => isAdmin() || ["devotions", "inspirations", "thoughts", "settings"].includes(id),
       );
       return rows.length
         ? '<span class="nav-heading">' +
@@ -7777,9 +8363,13 @@ async function activate(id) {
     finances: "Giving & finances",
     ai: "AI access & plans",
     broadcasts: "WhatsApp",
+    settings: "Settings",
     audit: "Activity & audit",
   };
-  if (!names[id] || (!isAdmin() && !["devotions", "inspirations", "thoughts"].includes(id)))
+  if (
+    !names[id] ||
+    (!isAdmin() && !["devotions", "inspirations", "thoughts", "settings"].includes(id))
+  )
     return;
   if (
     page !== id &&
@@ -7827,6 +8417,7 @@ async function activate(id) {
     finances: () => loadDonations(true),
     ai: loadAi,
     broadcasts: loadWhatsapp,
+    settings: loadSettings,
     audit: loadAudit,
     thoughts: loadThoughts,
   };
