@@ -397,6 +397,66 @@ function htmlToText(html) {
     .trim();
 }
 
+// --- Journal: one editable reflection per journey day, autosaved, device-first ---
+// Last-write-wins per (user, journey_date): if the server copy is newer, the
+// client adopts it. The notepad (notes) is never touched from here.
+memberRouter.put(
+  '/journey/journal',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const journeyDate = requireLocalDate(req.body?.journeyDate, 'journeyDate');
+    const devotionalId = cleanText(req.body?.devotionalId, 64);
+    const prompt = cleanText(req.body?.prompt, 2000);
+    const body = cleanText(req.body?.body, 50000);
+    const clientUpdatedAt = typeof req.body?.updatedAt === 'string' ? req.body.updatedAt : '';
+    if (!clientUpdatedAt || Number.isNaN(new Date(clientUpdatedAt).getTime()))
+      throw new ApiError(400, 'Include the time this draft was last edited.', 'UPDATED_AT_REQUIRED');
+
+    const existing = await query('SELECT * FROM journal_entries WHERE user_id = ? AND journey_date = ?', [
+      req.user.id,
+      journeyDate,
+    ]);
+    if (existing.length && existing[0].updated_at >= clientUpdatedAt) {
+      const row = existing[0];
+      return res.json({
+        status: 'server_newer',
+        entry: {
+          journeyDate: row.journey_date,
+          devotionalId: row.devotional_id,
+          prompt: row.prompt ?? '',
+          body: row.body ?? '',
+          updatedAt: row.updated_at,
+        },
+      });
+    }
+
+    const at = nowIso();
+    if (existing.length) {
+      await exec(
+        `UPDATE journal_entries SET devotional_id = ?, prompt = ?, body = ?, updated_at = ?
+          WHERE user_id = ? AND journey_date = ?`,
+        [devotionalId, prompt, body, clientUpdatedAt, req.user.id, journeyDate],
+      );
+    } else {
+      await exec(
+        `INSERT INTO journal_entries (user_id, journey_date, id, devotional_id, prompt, body, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.user.id, journeyDate, uuid(), devotionalId, prompt, body, at, clientUpdatedAt],
+      );
+    }
+    res.json({
+      status: 'saved',
+      entry: {
+        journeyDate,
+        devotionalId,
+        prompt,
+        body,
+        updatedAt: clientUpdatedAt,
+      },
+    });
+  }),
+);
+
 // --- Bible passage proxy: licensed NIV via API.BIBLE, cached server-side ---
 const BIBLE_CACHE_DAYS = 60;
 

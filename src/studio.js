@@ -668,3 +668,50 @@ studioRouter.get(
     });
   }),
 );
+
+// Journey engagement: aggregate only — streak numbers, completion counts, grace
+// and backfill usage. No user ids; a streak belongs to the reader, the studio
+// only sees how many runs are alive.
+studioRouter.get(
+  '/journey/summary',
+  requireRole('editor'),
+  asyncHandler(async (req, res) => {
+    const asOf = typeof req.query.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.asOf)
+      ? req.query.asOf
+      : utcDateToday();
+    const cutoff7 = addDays(asOf, -6);
+    const cutoff30 = addDays(asOf, -29);
+    const liveCutoff = addDays(asOf, -1); // last completion today or yesterday = a live run
+
+    const [perDay, total7Rows, total30Rows, liveRows, completersRows, graceRows, backfillRows] =
+      await Promise.all([
+        query(
+          `SELECT local_date, COUNT(*) AS n FROM journey_completions WHERE local_date >= ? GROUP BY local_date ORDER BY local_date DESC`,
+          [cutoff7],
+        ),
+        query(`SELECT COUNT(*) AS total FROM journey_completions WHERE local_date >= ?`, [cutoff7]),
+        query(`SELECT COUNT(*) AS total FROM journey_completions WHERE local_date >= ?`, [cutoff30]),
+        query(
+          `SELECT COUNT(*) AS n FROM (SELECT user_id, MAX(local_date) AS last_day FROM journey_completions GROUP BY user_id) t WHERE t.last_day >= ?`,
+          [liveCutoff],
+        ),
+        query(`SELECT COUNT(DISTINCT user_id) AS n FROM journey_completions`),
+        query(`SELECT COUNT(*) AS n FROM grace_uses WHERE local_date_missed >= ?`, [cutoff30]),
+        query(
+          `SELECT COUNT(*) AS n FROM journey_completions WHERE source = 'backfill' AND local_date >= ?`,
+          [cutoff30],
+        ),
+      ]);
+
+    res.json({
+      asOf,
+      completions7: Number(total7Rows[0]?.total ?? 0),
+      completions30: Number(total30Rows[0]?.total ?? 0),
+      perDay: perDay.map((r) => ({ date: r.local_date, count: Number(r.n) })),
+      activeStreaks: Number(liveRows[0]?.n ?? 0),
+      completersTotal: Number(completersRows[0]?.n ?? 0),
+      graceUses30: Number(graceRows[0]?.n ?? 0),
+      backfills30: Number(backfillRows[0]?.n ?? 0),
+    });
+  }),
+);

@@ -213,6 +213,14 @@
           </table></div>
           <div class="hint" style="margin-top:8px">Aggregates only — individual check-ins and notes stay private to each member.</div>
         </section>
+        <section class="panel" id="journeyPanel" style="display:none">
+          <div class="bar"><h2 style="margin:0; font-size:15px">Daily journey</h2><span class="hint" id="journeyHint"></span></div>
+          <div class="scroll"><table id="journeyTable">
+            <thead><tr><th>Day</th><th>Completions</th><th style="width:45%">Share</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="hint" style="margin-top:8px">Aggregates only — streaks belong to readers; the studio sees how many runs are alive, never whose.</div>
+        </section>
       </div>
 
       <div id="sec-devotions" class="sec">
@@ -549,6 +557,22 @@ async function loadOverview() {
           <td><div style="background:var(--gold); height:8px; border-radius:4px; width:${Math.round((m.count * 100) / max)}%"></div></td>
         </tr>`).join('') || '<tr><td colspan="3">No check-ins yet.</td></tr>';
     } catch { /* mood panel stays hidden for restricted roles */ }
+    // Journey insights: same privacy rule as mood — shapes, not confessions.
+    try {
+      const journey = await api('/studio/journey/summary');
+      $('cards').innerHTML +=
+        card('Journeys completed · 7 days', journey.completions7, 'gold', `${journey.activeStreaks} live streak(s)`);
+      const jmax = Math.max(1, ...journey.perDay.map((d) => d.count));
+      $('journeyPanel').style.display = '';
+      $('journeyHint').textContent =
+        `${journey.completions30} completions in 30 days · ${journey.completersTotal} member(s) have journeyed · ${journey.graceUses30} grace day(s) · ${journey.backfills30} backfill(s)`;
+      $('journeyTable').querySelector('tbody').innerHTML = journey.perDay.map((d) => `
+        <tr>
+          <td>${esc(d.date)}</td>
+          <td>${d.count}</td>
+          <td><div style="background:var(--green); height:8px; border-radius:4px; width:${Math.round((d.count * 100) / jmax)}%"></div></td>
+        </tr>`).join('') || '<tr><td colspan="3">No completions yet.</td></tr>';
+    } catch { /* journey panel stays hidden for restricted roles */ }
   } catch (e) { if (e.message !== 'auth') $('cards').innerHTML = `<div class="card"><div class="err">⚠ ${esc(e.message)}</div></div>`; }
 }
 

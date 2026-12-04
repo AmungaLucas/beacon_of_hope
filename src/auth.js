@@ -157,7 +157,7 @@ export const authRouter = Router();
 authRouter.post(
   '/auth/register',
   asyncHandler(async (req, res) => {
-    if (!hit(`register:${req.ip}`, 10))
+    if (!hit(`register:${req.ip}`, config.rate.registerPerWindow))
       throw new ApiError(429, 'Too many sign-up attempts. Please try again later.', 'RATE_LIMITED');
     const name = cleanText(req.body?.name, 80);
     const email = cleanText(req.body?.email, 254).toLowerCase();

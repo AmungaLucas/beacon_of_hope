@@ -78,6 +78,7 @@ before(async () => {
       DEEPSEEK_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
       DEEPSEEK_MODEL: 'deepseek-chat',
       AI_DAILY_LIMIT: '10',
+      AUTH_REGISTER_LIMIT: '50',
       MPESA_CONSUMER_KEY: 'test',
       MPESA_CONSUMER_SECRET: 'test',
       MPESA_SHORTCODE: '174379',
@@ -529,4 +530,124 @@ test('role changes are audited and self-role changes blocked', async () => {
   await api(`/studio/accounts/${rita.id}/role`, { method: 'PUT', token: adminToken, body: { role: 'user' } });
   const audit = await api('/studio/audit', { token: adminToken });
   assert.ok(audit.json.items.some((item) => item.action === 'account.role'));
+});
+
+/* ====== journey v1: mood, completion, streaks, backfill, journal, studio ====== */
+
+const J = {
+  d1: '2026-12-01',
+  d2: '2026-12-02',
+  d3: '2026-12-03',
+  d4: '2026-12-04',
+};
+
+async function journeyUser(email) {
+  const { json } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Journey Tester', email, password: 'Test-only-password42' },
+    expect: 201,
+  });
+  return json.token;
+}
+
+test('mood check-ins upsert per local day, validate the list, and keep notes private', async () => {
+  const token = await journeyUser('journey-mood@example.test');
+  const first = await api('/mood', { method: 'POST', token, body: { localDate: J.d1, mood: 'grateful', note: 'quiet morning', tzOffset: '+03:00' } });
+  assert.equal(first.json.created, true);
+  assert.equal(first.json.entry.mood, 'grateful');
+  const update = await api('/mood', { method: 'POST', token, body: { localDate: J.d1, mood: 'peaceful', note: 'quiet morning' } });
+  assert.equal(update.json.created, false);
+  assert.equal(update.json.entry.mood, 'peaceful');
+  await api('/mood', { method: 'POST', token, body: { localDate: J.d1, mood: 'furious' }, expect: 400 });
+  const read = await api(`/mood?date=${J.d1}`, { token });
+  assert.equal(read.json.entry.note, 'quiet morning');
+  assert.ok(!('user_id' in read.json.entry), 'entries never echo internal ids');
+  const empty = await api(`/mood?date=${J.d3}`, { token });
+  assert.equal(empty.json.entry, null);
+  const history = await api('/mood/history?days=30&asOf=2026-12-06', { token });
+  assert.ok(history.json.items.some((item) => item.date === J.d1));
+});
+
+test('journey completion is idempotent and the streak engine runs its states', async () => {
+  const token = await journeyUser('journey-streak@example.test');
+  const first = await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d1, today: J.d1 }, expect: 201 });
+  assert.equal(first.status, 201);
+  assert.equal(first.json.streak.state, 'continued');
+  assert.equal(first.json.streak.currentStreak, 1);
+  const repeat = await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d1, today: J.d1 } });
+  assert.equal(repeat.json.status, 'already_completed');
+  assert.equal(repeat.json.streak.currentStreak, 1, 'replays never double-count');
+  await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d2, today: J.d2 }, expect: 201 });
+  const gapped = await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d4, today: J.d4 }, expect: 201 });
+  assert.equal(gapped.json.streak.state, 'grace_applied');
+  assert.equal(gapped.json.streak.currentStreak, 3, 'grace counts completed days only');
+  assert.equal(gapped.json.streak.graceRemaining, 1);
+  const status = await api(`/journey/status?date=${J.d4}`, { token });
+  assert.equal(status.json.completed ?? Boolean(status.json.completion), true);
+  assert.equal(status.json.streak.longestStreak >= 3, true);
+  const nextDay = await api('/journey/status?date=2026-12-05', { token });
+  assert.equal(nextDay.json.streak.state, 'fresh_start', 'a run without its as-of day is not live');
+});
+
+test('backfill is yesterday-only, bridges a live run, and closes once today completes', async () => {
+  const token = await journeyUser('journey-backfill@example.test');
+  await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d2, today: J.d2 }, expect: 201 });
+  const bridge = await api('/journey/backfill', { method: 'POST', token, body: { localDate: J.d3, today: J.d4 }, expect: 201 });
+  assert.equal(bridge.status, 201);
+  assert.equal(bridge.json.completion.source, 'backfill');
+  assert.equal(bridge.json.streak.state, 'continued');
+  assert.equal(bridge.json.streak.currentStreak, 2, 'backfill bridges the run');
+  const again = await api('/journey/backfill', { method: 'POST', token, body: { localDate: J.d3, today: J.d4 } });
+  assert.equal(again.json.status, 'already_completed');
+  await api('/journey/backfill', { method: 'POST', token, body: { localDate: J.d1, today: J.d4 }, expect: 400 });
+  await api('/journey/complete', { method: 'POST', token, body: { localDate: J.d4, today: J.d4 }, expect: 201 });
+  const closed = await api('/journey/backfill', { method: 'POST', token, body: { localDate: J.d3, today: J.d4 }, expect: 409 });
+  assert.ok(closed);
+});
+
+test('journal autosaves with last-write-wins and exports in json and csv', async () => {
+  const token = await journeyUser('journey-journal@example.test');
+  const ts1 = '2026-12-04T09:00:00.000Z';
+  const ts0 = '2026-12-04T08:30:00.000Z';
+  const ts2 = '2026-12-04T09:15:00.000Z';
+  const save = await api('/journey/journal', { method: 'PUT', token, body: { journeyDate: J.d4, devotionalId: 'dev-1', prompt: 'Take it to heart', body: 'draft one', updatedAt: ts1 } });
+  assert.equal(save.json.status, 'saved');
+  assert.equal(save.json.entry.body, 'draft one');
+  const stale = await api('/journey/journal', { method: 'PUT', token, body: { journeyDate: J.d4, body: 'stale edit', updatedAt: ts0 } });
+  assert.equal(stale.json.status, 'server_newer');
+  assert.equal(stale.json.entry.body, 'draft one', 'older edits adopt the server copy');
+  const newer = await api('/journey/journal', { method: 'PUT', token, body: { journeyDate: J.d4, body: 'draft two', updatedAt: ts2 } });
+  assert.equal(newer.json.status, 'saved');
+  const json = await api('/journal/export?format=json', { token });
+  assert.equal(json.json.yourReflectionsAreYours, true);
+  const entry = json.json.journal.find((row) => row.date === J.d4);
+  assert.ok(entry && entry.body === 'draft two', 'the export carries the winning draft');
+  assert.ok(!('user_id' in entry) && !('userId' in entry), 'exports carry reflections, not ids');
+  const csv = await fetch(`${BASE}/journal/export?format=csv`, { headers: { Authorization: `Bearer ${token}` } });
+  const text = await csv.text();
+  assert.ok(csv.headers.get('content-type').includes('text/csv'));
+  assert.ok(text.includes('type,date,prompt,entry') && text.includes('draft two'));
+});
+
+test('studio summaries are role-guarded and aggregate-only for mood and journey', async () => {
+  const member = await journeyUser('journey-member@example.test');
+  await api('/studio/mood/summary', { token: member, expect: 403 });
+  await api('/studio/journey/summary', { token: member, expect: 403 });
+  await api('/mood', { method: 'POST', token: member, body: { localDate: J.d4, mood: 'hopeful' } });
+  await api('/journey/complete', { method: 'POST', token: member, body: { localDate: J.d4, today: J.d4 }, expect: 201 });
+
+  const mood = await api('/studio/mood/summary?asOf=2026-12-06', { token: adminToken });
+  assert.ok(mood.json.total7 >= 1);
+  for (const row of mood.json.byMood)
+    assert.deepEqual(Object.keys(row).sort(), ['count', 'mood'], 'mood rows carry no identities');
+
+  const journey = await api('/studio/journey/summary?asOf=2026-12-04', { token: adminToken });
+  assert.ok(journey.json.completions7 >= 3, 'the three tester runs are visible');
+  assert.ok(journey.json.activeStreaks >= 1, 'a run completed today or yesterday counts as live');
+  assert.ok(journey.json.completersTotal >= 3);
+  assert.ok(journey.json.graceUses30 >= 1, 'the graced gap appears in aggregate');
+  assert.ok(journey.json.backfills30 >= 1, 'the bridged day appears in aggregate');
+  for (const row of journey.json.perDay)
+    assert.deepEqual(Object.keys(row).sort(), ['count', 'date'], 'per-day rows carry no identities');
+  assert.equal(journey.json.activeStreaks <= journey.json.completersTotal, true);
 });

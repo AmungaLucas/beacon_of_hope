@@ -49,6 +49,11 @@ const env = {
     paystackWebhookSecret: get('PAYSTACK_WEBHOOK_SECRET'),
   },
 
+  rate: {
+    // Sign-ups per IP per window; the contract suite raises it for its temp users.
+    registerPerWindow: int('AUTH_REGISTER_LIMIT', 10),
+  },
+
   ai: {
     enabled: Boolean(get('DEEPSEEK_API_KEY')),
     apiKey: get('DEEPSEEK_API_KEY'),
