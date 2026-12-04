@@ -1106,6 +1106,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   box-sizing: border-box;
 }
 html {
+  /* The studio reads best at 80% zoom - bake that density in so 100% fits. */
+  zoom: 0.8;
   font-size: 16px;
   font-family: var(--font-ui);
   font-synthesis: none;
@@ -3099,45 +3101,7 @@ body {
 #drawerClose {
   display: none;
 }
-.workspace-switch {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  background: var(--overlay);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px;
-  margin-bottom: 25px;
-}
-.workspace-switch strong {
-  display: block;
-  font-size: 13px;
-  line-height: 20px;
-}
-.workspace-switch small {
-  display: block;
-  font-size: 10px;
-  line-height: 16px;
-}
-.workspace-switch .pill {
-  margin-left: auto;
-  padding: 2px 5px;
-  font-size: 9px;
-  min-height: 20px;
-}
-.workspace-monogram {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 28px;
-  height: 28px;
-  background: var(--surface-selected);
-  color: var(--on-selected);
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font-weight: 600;
-}
-.side-nav {
+
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -3180,60 +3144,7 @@ body {
   text-align: center;
   color: var(--muted);
 }
-.side-foot {
-  margin-top: auto;
-}
-.ministry-note {
-  padding: 15px 12px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--overlay);
-  margin-bottom: 10px;
-}
-.ministry-note [data-icon] {
-  display: flex;
-  justify-content: flex-start;
-  margin-bottom: 10px;
-  color: var(--link);
-}
-.ministry-note strong {
-  font-size: 13px;
-  font-weight: 500;
-}
-.ministry-note p {
-  margin: 5px 0 0;
-  font-size: 12px;
-  line-height: 18px;
-  color: var(--muted);
-}
-.privacy-link {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 9px;
-  color: var(--muted);
-  font-size: 12px;
-  border-radius: 6px;
-}
-.privacy-link .ico {
-  width: 15px;
-  height: 15px;
-}
-.privacy-link:hover {
-  color: var(--link);
-  background: var(--surface-hover);
-}
-.identity {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  border-top: 1px solid var(--border);
-  padding: 17px 0;
-  margin-top: 9px;
-}
-.avatar {
+
   display: inline-grid;
   place-items: center;
   flex: none;
@@ -3246,30 +3157,80 @@ body {
   font-size: 12px;
   font-weight: 600;
 }
-.who {
-  flex: 1;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 18px;
+
+  min-height: 100dvh;
 }
-.who b {
-  display: block;
-  font-size: 13px;
+.authed .profile {
+  position: relative;
+  display: flex;
+}
+.profile-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 10px 4px 4px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.profile-btn:hover {
+  background: var(--surface-hover);
+}
+.profile-name {
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text);
+  max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.identity .icon-btn {
-  min-width: 32px;
-  width: 32px;
+.profile-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 216px;
+  background: var(--overlay);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
   padding: 6px;
+  z-index: 60;
+}
+.profile-id {
+  padding: 8px 10px 10px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 17px;
+}
+.profile-id b {
+  display: block;
+  font-size: 13px;
+  color: var(--text);
+}
+.profile-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+.profile-item:hover {
+  background: var(--surface-hover);
 }
 .studio-shell {
-  min-height: 100dvh;
-}
-.authed .studio-shell {
   margin-left: 256px;
 }
 .workspace-header {
@@ -4603,9 +4564,6 @@ textarea {
   .pw-toggle {
     min-height: 44px;
   }
-  .identity .icon-btn {
-    min-width: 44px;
-  }
   .desk-tabs button {
     min-height: 44px;
   }
@@ -4641,31 +4599,7 @@ textarea {
             <span data-icon="close"></span>
           </button>
         </div>
-        <div class="workspace-switch">
-          <span class="workspace-monogram">B</span
-          ><span
-            ><strong>Beacon of Hope</strong
-            ><small>Your ministry workspace</small></span
-          ><span class="pill">Studio</span>
-        </div>
         <nav id="nav" class="side-nav" aria-label="Main navigation"></nav>
-        <div class="side-foot">
-          <div class="ministry-note">
-            <span data-icon="leaf"></span
-            ><strong>A little light. Every day.</strong>
-            <p>Thoughtful words. Lasting hope.</p>
-          </div>
-          <button id="privacyButton" class="privacy-link">
-            <span data-icon="shield"></span>Built on trust & privacy
-          </button>
-          <div class="identity">
-            <span class="avatar" id="identityAvatar">B</span>
-            <div class="who" id="whoami"></div>
-            <button id="logoutBtn" class="icon-btn" aria-label="Sign out">
-              <span data-icon="exit"></span>
-            </button>
-          </div>
-        </div>
       </aside>
     </div>
     <dialog
@@ -4705,14 +4639,29 @@ textarea {
             aria-label="Switch to dark mode"
           >
             <span data-icon="moon"></span></button
-          ><button
-            class="icon-btn"
-            id="appearanceButton"
-            aria-label="Appearance preferences"
-          >
-            <span data-icon="palette"></span></button
           ><span class="header-divider"></span
-          ><span class="avatar" id="headerAvatar">B</span>
+          ><div class="profile" id="profile">
+            <button
+              id="profileBtn"
+              class="profile-btn"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-label="Profile menu"
+            >
+              <span class="avatar" id="headerAvatar">B</span>
+              <span class="profile-name" id="profileName"></span>
+              <span data-icon="chevron-down"></span>
+            </button>
+            <div class="profile-dropdown" id="profileDropdown" hidden>
+              <div class="profile-id" id="whoami"></div>
+              <button id="settingsButton" class="profile-item">
+                <span data-icon="palette"></span>Settings
+              </button>
+              <button id="logoutBtn" class="profile-item">
+                <span data-icon="exit"></span>Log out
+              </button>
+            </div>
+          </div>
         </div>
       </header>
       <main id="workspaceMain" tabindex="-1">
@@ -7666,9 +7615,13 @@ function showDash() {
   document.body.classList.add("authed");
   setDrawer(false);
   $("whoami").innerHTML =
-    "<b>" + esc(me.name) + "</b>" + (isAdmin() ? "Administrator" : "Editor");
-  $("identityAvatar").textContent = initials(me.name);
+    "<b>" +
+    esc(me.name) +
+    "</b>" +
+    esc(me.email || "") +
+    (isAdmin() ? " · Administrator" : " · Editor");
   $("headerAvatar").textContent = initials(me.name);
+  $("profileName").textContent = me.name;
   $("welcomeLabel").textContent =
     "WELCOME BACK, " + String(me.name).split(" ")[0].toUpperCase();
   document
@@ -8939,16 +8892,34 @@ function boot() {
     document.documentElement.dataset.palette || "original",
     document.documentElement.classList.contains("dark"),
   );
-  for (const id of ["appearanceButton", "loginAppearance"])
-    $(id).addEventListener("click", () => UI.showDialog($("appearanceDialog")));
+  const closeProfile = () => {
+    $("profileDropdown").hidden = true;
+    $("profileBtn").setAttribute("aria-expanded", "false");
+  };
+  $("profileBtn").addEventListener("click", () => {
+    const open = $("profileDropdown").hidden;
+    $("profileDropdown").hidden = !open;
+    $("profileBtn").setAttribute("aria-expanded", String(open));
+  });
+  for (const id of ["settingsButton", "loginAppearance"])
+    $(id).addEventListener("click", () => {
+      closeProfile();
+      UI.showDialog($("appearanceDialog"));
+    });
+  document.addEventListener("click", (event) => {
+    if (!$("profile").contains(event.target)) closeProfile();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !$("profileDropdown").hidden) {
+      closeProfile();
+      $("profileBtn").focus();
+    }
+  });
   $("themeMode").addEventListener("click", () =>
     appearance(
       document.documentElement.dataset.palette || "original",
       !document.documentElement.classList.contains("dark"),
     ),
-  );
-  $("privacyButton").addEventListener("click", () =>
-    UI.showDialog($("privacyDialog")),
   );
   $("confirmCancel").addEventListener("click", () =>
     $("confirmDialog").close("cancel"),
