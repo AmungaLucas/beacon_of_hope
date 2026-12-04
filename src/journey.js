@@ -527,8 +527,6 @@ memberRouter.get(
     const verseEnd = Math.min(Math.max(clampInt(req.query.verseEnd, 1, 176, verseStart), verseStart), verseStart + 39);
 
     const usfm = USFM[bookId - 1];
-    const passageId =
-      verseStart === verseEnd ? `${usfm}.${chapter}.${verseStart}` : `${usfm}.${chapter}.${verseStart}-${usfm}.${chapter}.${verseEnd}`;
     const refKey = `${translation}:${bookId}.${chapter}.${verseStart}-${verseEnd}`;
 
     const cached = await query('SELECT content, fetched_at FROM bible_cache WHERE ref_key = ?', [refKey]);
@@ -545,19 +543,37 @@ memberRouter.get(
 
     let parsed;
     try {
-      const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(meta.bibleId)}/passages/${encodeURIComponent(passageId)}?content-type=json`;
-      const response = await fetch(url, {
-        headers: { 'api-key': config.bible.apiKey, accept: 'application/json' },
-        signal: AbortSignal.timeout(12_000),
-      });
-      if (!response.ok) {
-        if (response.status === 404)
-          throw new ApiError(404, 'That passage is not available in this translation.', 'PASSAGE_NOT_FOUND');
-        throw new Error(`api.bible responded ${response.status}`);
+      // Some upstream editions (Amplified) reject ranged passage ids; those
+      // fetch verse by verse and merge, still cached as one range below.
+      const supportsRanges = meta.verseRanges !== false;
+      const passageIds =
+        verseStart === verseEnd || supportsRanges
+          ? [
+              verseStart === verseEnd
+                ? `${usfm}.${chapter}.${verseStart}`
+                : `${usfm}.${chapter}.${verseStart}-${usfm}.${chapter}.${verseEnd}`,
+            ]
+          : Array.from({ length: verseEnd - verseStart + 1 }, (_, offset) => `${usfm}.${chapter}.${verseStart + offset}`);
+      const verses = [];
+      for (const passageId of passageIds) {
+        const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(meta.bibleId)}/passages/${encodeURIComponent(passageId)}?content-type=json`;
+        const response = await fetch(url, {
+          headers: { 'api-key': config.bible.apiKey, accept: 'application/json' },
+          signal: AbortSignal.timeout(12_000),
+        });
+        if (!response.ok) {
+          if (response.status === 404)
+            throw new ApiError(404, 'That passage is not available in this translation.', 'PASSAGE_NOT_FOUND');
+          throw new Error(`api.bible responded ${response.status}`);
+        }
+        const payload = await response.json();
+        const part = parseApiBibleJson(payload?.data);
+        if (!part) throw new Error('api.bible returned an empty passage');
+        verses.push(...part.verses);
       }
-      const payload = await response.json();
-      parsed = parseApiBibleJson(payload?.data);
-      if (!parsed) throw new Error('api.bible returned an empty passage');
+      verses.sort((a, b) => a.verse - b.verse);
+      const text = verses.map((verse) => `${verse.verse} ${verse.text}`).join(' ');
+      parsed = { text, verses };
     } catch (error) {
       if (error instanceof ApiError) throw error;
       // Stale cache is better than an error when the network is down.

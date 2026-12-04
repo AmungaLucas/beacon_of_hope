@@ -80,8 +80,9 @@ const env = {
   // in the bible_cache table so the API is never on the critical path.
   // The app reads offline open-source bibles (KJV English, Biblica Neno
   // Swahili) from its own bundle; the translations below stream online via
-  // API.BIBLE. `msg` stays disabled (no bible id) until The Message is
-  // provisioned for this API.BIBLE key — then set API_BIBLE_MSG_ID.
+  // API.BIBLE. The Message is not provisioned for this key — Amplified and
+  // NLT are (verified against /v1/bibles on 2026-12-04). AMP does not
+  // support verse ranges upstream, so ranged reads fetch verse by verse.
   bible: {
     apiKey: get('API_BIBLE_KEY'),
     baseUrl: (get('API_BIBLE_BASE_URL') || 'https://rest.api.bible').replace(/\/+$/, ''),
@@ -92,11 +93,18 @@ const env = {
         copyright:
           'Scripture taken from the New International Version®, NIV®. © 1973, 2011 by Biblica, Inc. Used with permission. Served via API.BIBLE.',
       },
-      msg: {
-        bibleId: get('API_BIBLE_MSG_ID') || '', // provision The Message on API.BIBLE first
-        name: 'The Message',
+      amp: {
+        bibleId: get('API_BIBLE_AMP_ID') || 'a81b73293d3080c9-01', // Amplified Bible, verified on this key
+        name: 'Amplified',
+        verseRanges: false, // upstream rejects ranged passage ids; fetch verse by verse
         copyright:
-          'The Message (MSG). Copyright © 1993, 2002, 2018 by Eugene H. Peterson. Served via API.BIBLE.',
+          'Scripture quotations taken from the Amplified® Bible (AMP), Copyright © 2015 by The Lockman Foundation. Used with permission. Served via API.BIBLE.',
+      },
+      nlt: {
+        bibleId: get('API_BIBLE_NLT_ID') || 'd6e14a625393b4da-01', // New Living Translation, verified on this key
+        name: 'NLT',
+        copyright:
+          'Scripture quotations marked (NLT) are taken from the Holy Bible, New Living Translation, copyright © 1996, 2004, 2015 by Tyndale House Foundation. Used by permission of Tyndale House Publishers, Inc., Carol Stream, Illinois 60188. Served via API.BIBLE.',
       },
     },
   },

@@ -229,10 +229,15 @@ test('bible passage rejects unknown translations and unprovisioned ones', async 
     expect: 201,
   });
   const token = json.token;
-  const unknown = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&translation=fantasy', { token, expect: 400 });
+  const unknown = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&translation=msg', { token, expect: 400 });
   assert.equal(unknown.json.code, 'TRANSLATION_UNKNOWN');
-  const unprovisioned = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&translation=msg', { token, expect: 503 });
-  assert.equal(unprovisioned.json.code, 'BIBLE_NOT_PROVISIONED');
+  // Amplified rejects ranged ids upstream: the server fetches verse by verse.
+  const amp = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&verseEnd=17&translation=amp', { token });
+  assert.equal(amp.json.translation, 'amp');
+  assert.equal(amp.json.verses.length, 2);
+  const nlt = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&verseEnd=17&translation=nlt', { token });
+  assert.equal(nlt.json.translation, 'nlt');
+  assert.equal(nlt.json.verses.length, 2);
 });
 
 test('bible passage maps a missing passage to a readable 404', async () => {
@@ -416,6 +421,50 @@ test('verse thoughts: offline drafts sync idempotently', async () => {
   );
   const thread = await api('/bible/thoughts/verse?bookId=1&chapter=1&verse=4');
   assert.equal(thread.json.total, 1);
+});
+
+test('verse thoughts v2: likes toggle and replies thread Facebook-style', async () => {
+  const thought = await api('/bible/thoughts', {
+    method: 'POST',
+    token: readerToken,
+    body: { bookId: 19, chapter: 23, verse: 1, body: 'The Shepherd knows my name.' },
+    expect: 201,
+  });
+  // likes: toggle on, off, on
+  let like = await api(`/bible/thoughts/${thought.json.id}/like`, { method: 'POST', token: adminToken });
+  assert.equal(like.json.liked, true);
+  assert.equal(like.json.likes, 1);
+  like = await api(`/bible/thoughts/${thought.json.id}/like`, { method: 'POST', token: adminToken });
+  assert.equal(like.json.liked, false);
+  like = await api(`/bible/thoughts/${thought.json.id}/like`, { method: 'POST', token: adminToken });
+  assert.equal(like.json.likes, 1);
+  // replies: editor replies, then a reply to the reply flattens to the same parent
+  const reply = await api('/bible/thoughts', {
+    method: 'POST',
+    token: editorToken,
+    body: { bookId: 19, chapter: 23, verse: 1, body: 'Amen — He has never once let go.', parentThoughtId: thought.json.id },
+    expect: 201,
+  });
+  const replyToReply = await api('/bible/thoughts', {
+    method: 'POST',
+    token: adminToken,
+    body: { bookId: 19, chapter: 23, verse: 1, body: 'Same here. Psalm 23 carried me through July.', parentThoughtId: reply.json.id },
+    expect: 201,
+  });
+  // guests read the thread with likes and replies inline
+  const thread = await api('/bible/thoughts/verse?bookId=19&chapter=23&verse=1');
+  assert.equal(thread.json.total, 3);
+  const topLevel = thread.json.items[0];
+  assert.equal(topLevel.id, thought.json.id);
+  assert.equal(topLevel.replyCount, 2);
+  assert.equal(topLevel.likes, 1);
+  assert.equal(topLevel.liked, false);
+  assert.equal(topLevel.replies.length, 2);
+  assert.ok(topLevel.replies.every((item) => item.parentId === undefined && item.replies === undefined));
+  // deleting the parent removes its replies from the conversation
+  await api(`/bible/thoughts/${thought.json.id}`, { method: 'DELETE', token: readerToken });
+  const after = await api('/bible/thoughts/verse?bookId=19&chapter=23&verse=1');
+  assert.equal(after.json.total, 0);
 });
 
 test('an empty database serves empty public content', async () => {

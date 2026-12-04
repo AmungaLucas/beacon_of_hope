@@ -220,12 +220,21 @@ CREATE TABLE IF NOT EXISTS verse_thoughts (
   verse INTEGER NOT NULL,
   body TEXT NOT NULL,
   status TEXT NOT NULL DEFAULT 'live',
+  parent_id TEXT NULL,
   client_uuid VARCHAR(64) NULL,
   report_count INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_verse_thoughts_ref ON verse_thoughts (book_id, chapter, verse);
+CREATE INDEX IF NOT EXISTS idx_verse_thoughts_parent ON verse_thoughts (parent_id);
+
+CREATE TABLE IF NOT EXISTS verse_thought_likes (
+  thought_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (thought_id, user_id)
+);
 CREATE INDEX IF NOT EXISTS idx_verse_thoughts_user ON verse_thoughts (user_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_verse_thoughts_client ON verse_thoughts (user_id, client_uuid);
 
