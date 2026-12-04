@@ -6,6 +6,7 @@ import { publicRouter } from './public-routes.js';
 import { authRouter } from './auth.js';
 import { aiRouter } from './ai.js';
 import { notesRouter } from './notes.js';
+import { thoughtsRouter } from './thoughts.js';
 import { memberRouter } from './journey.js';
 import { givingRouter, paymentRouter } from './giving.js';
 import { studioRouter } from './studio.js';
@@ -59,6 +60,7 @@ export async function createApp() {
   app.use('/api/v1', authRouter);
   app.use('/api/v1', aiRouter);
   app.use('/api/v1/notes', notesRouter);
+  app.use('/api/v1', thoughtsRouter);
   app.use('/api/v1', memberRouter);
   app.use('/api/v1', givingRouter);
   app.use('/api/v1', paymentRouter);

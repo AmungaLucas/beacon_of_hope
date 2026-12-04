@@ -310,6 +310,114 @@ test('seeded staff accounts can sign in', async () => {
   assert.equal(me.json.role, 'admin');
 });
 
+// --- Verse thoughts: public per-verse conversation, offline-sync friendly ---
+test('verse thoughts: members publish, guests read, badges count contributors', async () => {
+  const post1 = await api('/bible/thoughts', {
+    method: 'POST',
+    token: readerToken,
+    body: { bookId: 1, chapter: 1, verse: 1, body: 'Light began here. Grateful for beginnings.' },
+    expect: 201,
+  });
+  assert.ok(post1.json.id);
+  await api('/bible/thoughts', {
+    method: 'POST',
+    token: readerToken,
+    body: { bookId: 1, chapter: 1, verse: 1, body: 'Second thought on the same verse.' },
+    expect: 201,
+  });
+  await api('/bible/thoughts', {
+    method: 'POST',
+    token: adminToken,
+    body: { bookId: 1, chapter: 1, verse: 2, body: 'The Spirit hovering over chaos speaks to me.' },
+    expect: 201,
+  });
+  const dup = await api('/bible/thoughts', {
+    method: 'POST',
+    token: adminToken,
+    body: { bookId: 1, chapter: 1, verse: 2, body: 'Offline draft sync', clientUuid: 'draft-abc123456' },
+    expect: 201,
+  });
+  const dup2 = await api('/bible/thoughts', {
+    method: 'POST',
+    token: adminToken,
+    body: { bookId: 1, chapter: 1, verse: 2, body: 'Offline draft sync', clientUuid: 'draft-abc123456' },
+    expect: 200,
+  });
+  assert.equal(dup.json.id, dup2.json.id);
+  assert.equal(dup2.json.duplicate, true);
+  const thread = await api('/bible/thoughts/verse?bookId=1&chapter=1&verse=1');
+  assert.equal(thread.json.total, 2);
+  assert.equal(thread.json.contributors, 1);
+  assert.equal(thread.json.items.every((item) => !/@/.test(JSON.stringify(item))), true);
+  assert.equal(thread.json.items[0].mine, false);
+  const chapter = await api('/bible/thoughts/chapter?bookId=1&chapter=1');
+  assert.equal(chapter.json.thoughts, 4);
+  assert.equal(chapter.json.contributors, 2);
+  const summary = await api('/bible/thoughts/summary');
+  const genesis = summary.json.books.find((book) => book.bookId === 1);
+  assert.equal(genesis.contributors, 2);
+  const edited = await api(`/bible/thoughts/${post1.json.id}`, {
+    method: 'PATCH',
+    token: readerToken,
+    body: { body: 'Edited reflection on Genesis 1:1.' },
+  });
+  assert.equal(edited.json.edited, true);
+  await api('/bible/thoughts', {
+    method: 'POST',
+    body: { bookId: 1, chapter: 1, verse: 1, body: 'Guests cannot publish.' },
+    expect: 401,
+  });
+});
+
+test('verse thoughts: reports auto-hide at three and moderation restores', async () => {
+  const created = await api('/bible/thoughts', {
+    method: 'POST',
+    token: readerToken,
+    body: { bookId: 1, chapter: 1, verse: 3, body: 'Thought to be reported by the community.' },
+    expect: 201,
+  });
+  const third = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Reporter Three', email: 'reporter3@example.test', password: 'Test-only-password42' },
+    expect: 201,
+  });
+  await api(`/bible/thoughts/${created.json.id}/report`, { method: 'POST', token: editorToken, body: { reason: 'spam' } });
+  const second = await api(`/bible/thoughts/${created.json.id}/report`, { method: 'POST', token: adminToken, body: {} });
+  assert.equal(second.json.reportCount, 2);
+  const thirdReport = await api(`/bible/thoughts/${created.json.id}/report`, { method: 'POST', token: third.json.token, body: {} });
+  assert.equal(thirdReport.json.hidden, true);
+  const thread = await api('/bible/thoughts/verse?bookId=1&chapter=1&verse=3');
+  assert.equal(thread.json.total, 0);
+  const queue = await api('/studio/thoughts/moderation?filter=hidden', { token: adminToken });
+  assert.ok(queue.json.items.some((item) => item.id === created.json.id));
+  await api(`/studio/thoughts/${created.json.id}/restore`, { method: 'POST', token: adminToken });
+  const after = await api('/bible/thoughts/verse?bookId=1&chapter=1&verse=3');
+  assert.equal(after.json.total, 1);
+  await api('/studio/thoughts/stats', { token: editorToken });
+  const forbidden = await api(`/studio/thoughts/${created.json.id}/hide`, { method: 'POST', token: editorToken, expect: 403 });
+  assert.equal(forbidden.json.code, 'FORBIDDEN');
+});
+
+test('verse thoughts: offline drafts sync idempotently', async () => {
+  const sync = await api('/bible/thoughts/sync', {
+    method: 'POST',
+    token: readerToken,
+    body: {
+      items: [
+        { clientUuid: 'offline-draft-1', bookId: 1, chapter: 1, verse: 4, body: 'Written offline during the commute.' },
+        { clientUuid: 'offline-draft-1', bookId: 1, chapter: 1, verse: 4, body: 'Written offline during the commute.' },
+        { clientUuid: 'bad uuid with spaces!', bookId: 1, chapter: 1, verse: 5, body: 'Should be invalid.' },
+      ],
+    },
+  });
+  assert.deepEqual(
+    sync.json.results.map((result) => result.status),
+    ['created', 'duplicate', 'invalid'],
+  );
+  const thread = await api('/bible/thoughts/verse?bookId=1&chapter=1&verse=4');
+  assert.equal(thread.json.total, 1);
+});
+
 test('an empty database serves empty public content', async () => {
   const feed = await api('/devotionals');
   assert.deepEqual(feed.json, []);

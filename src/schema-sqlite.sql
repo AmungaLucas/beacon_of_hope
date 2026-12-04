@@ -208,3 +208,31 @@ CREATE TABLE IF NOT EXISTS bible_cache (
   content TEXT NULL,
   fetched_at TEXT NOT NULL
 );
+
+-- Community verse thoughts: a public, verse-keyed conversation shared by
+-- every translation (the reference, not the bible version, is the key).
+-- Only live rows are counted anywhere. Staff moderation hides, never edits.
+CREATE TABLE IF NOT EXISTS verse_thoughts (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  book_id INTEGER NOT NULL,
+  chapter INTEGER NOT NULL,
+  verse INTEGER NOT NULL,
+  body TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'live',
+  client_uuid VARCHAR(64) NULL,
+  report_count INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_verse_thoughts_ref ON verse_thoughts (book_id, chapter, verse);
+CREATE INDEX IF NOT EXISTS idx_verse_thoughts_user ON verse_thoughts (user_id, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_verse_thoughts_client ON verse_thoughts (user_id, client_uuid);
+
+CREATE TABLE IF NOT EXISTS verse_thought_reports (
+  thought_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  reason VARCHAR(200) NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (thought_id, user_id)
+);

@@ -3167,25 +3167,15 @@ body {
 .profile-btn {
   display: flex;
   align-items: center;
-  gap: 8px;
   min-height: 40px;
-  padding: 4px 10px 4px 4px;
+  padding: 3px;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 50%;
   cursor: pointer;
 }
 .profile-btn:hover {
   background: var(--surface-hover);
-}
-.profile-name {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  max-width: 140px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .profile-dropdown {
   position: absolute;
@@ -4649,8 +4639,6 @@ textarea {
               aria-label="Profile menu"
             >
               <span class="avatar" id="headerAvatar">B</span>
-              <span class="profile-name" id="profileName"></span>
-              <span data-icon="chevron-down"></span>
             </button>
             <div class="profile-dropdown" id="profileDropdown" hidden>
               <div class="profile-id" id="whoami"></div>
@@ -7621,14 +7609,18 @@ function showDash() {
     esc(me.email || "") +
     (isAdmin() ? " · Administrator" : " · Editor");
   $("headerAvatar").textContent = initials(me.name);
-  $("profileName").textContent = me.name;
   $("welcomeLabel").textContent =
     "WELCOME BACK, " + String(me.name).split(" ")[0].toUpperCase();
   document
     .querySelectorAll(".adminOnly,.adminWrap,.adminWrap2")
     .forEach((el) => (el.style.display = isAdmin() ? "" : "none"));
   buildNav();
-  activate(isAdmin() ? "overview" : "devotions");
+  let restore = null;
+  try {
+    restore = localStorage.getItem("boh-studio-tab");
+  } catch {}
+  const fallback = isAdmin() ? "overview" : "devotions";
+  activate(isAdmin() && restore && restore !== "devotions" && restore !== "inspirations" ? restore : fallback);
 }
 function showLogin(text = "") {
   try {
@@ -7684,6 +7676,9 @@ async function activate(id) {
     $("devList").style.display = "";
   }
   page = id;
+  try {
+    localStorage.setItem("boh-studio-tab", id);
+  } catch {}
   document
     .querySelectorAll(".sec")
     .forEach((el) => (el.style.display = el.id === "sec-" + id ? "" : "none"));
@@ -9050,7 +9045,11 @@ function boot() {
       e.returnValue = "";
     }
   });
-  if (token && me)
+  if (token && me) {
+    // Resume silently: a refresh must not flash the sign-in screen. The
+    // dashboard renders from the cached session; validation below only
+    // corrects it if the token has since expired.
+    showDash();
     api("/auth/me")
       .then((user) => {
         me = user;
@@ -9058,6 +9057,7 @@ function boot() {
         showDash();
       })
       .catch(() => showLogin("Please sign in to your workspace."));
+  }
 }
 boot();
 

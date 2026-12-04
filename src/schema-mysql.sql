@@ -210,3 +210,31 @@ CREATE TABLE IF NOT EXISTS bible_cache (
   content MEDIUMTEXT NULL,
   fetched_at VARCHAR(40) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Community verse thoughts: a public, verse-keyed conversation shared by
+-- every translation (the reference, not the bible version, is the key).
+-- Only live rows are counted anywhere. Staff moderation hides, never edits.
+CREATE TABLE IF NOT EXISTS verse_thoughts (
+  id VARCHAR(64) PRIMARY KEY,
+  user_id VARCHAR(64) NOT NULL,
+  book_id INT NOT NULL,
+  chapter INT NOT NULL,
+  verse INT NOT NULL,
+  body TEXT NOT NULL,
+  status VARCHAR(12) NOT NULL DEFAULT 'live',
+  client_uuid VARCHAR(64) NULL,
+  report_count INT NOT NULL DEFAULT 0,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  KEY idx_verse_thoughts_ref (book_id, chapter, verse),
+  KEY idx_verse_thoughts_user (user_id, created_at),
+  UNIQUE KEY idx_verse_thoughts_client (user_id, client_uuid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS verse_thought_reports (
+  thought_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  reason VARCHAR(200) NULL,
+  created_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (thought_id, user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -715,3 +715,108 @@ studioRouter.get(
     });
   }),
 );
+
+// --- Verse thoughts: community contributions across every bible version.
+// Editors see the module (stats, popular refs, recent activity, queue);
+// administrators hide and restore contributions. Counts only reflect live
+// rows, so moderation changes the numbers the app shows immediately. ---
+function staffThoughtsGuard(req) {
+  if (!req.user || !['admin', 'editor'].includes(req.user.role))
+    throw new ApiError(403, 'Staff access is required for verse thoughts.', 'FORBIDDEN');
+}
+
+studioRouter.get(
+  '/thoughts/stats',
+  asyncHandler(async (req, res) => {
+    staffThoughtsGuard(req);
+    const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const totals = await query(
+      `SELECT
+        (SELECT COUNT(*) FROM verse_thoughts WHERE status = 'live') AS thoughts,
+        (SELECT COUNT(DISTINCT user_id) FROM verse_thoughts WHERE status = 'live') AS contributors,
+        (SELECT COUNT(*) FROM (SELECT DISTINCT book_id, chapter, verse FROM verse_thoughts WHERE status = 'live')) AS verses,
+        (SELECT COUNT(*) FROM verse_thoughts WHERE report_count > 0 AND status = 'live') AS reported,
+        (SELECT COUNT(*) FROM verse_thoughts WHERE status = 'hidden') AS hidden`,
+    );
+    const week = await query(
+      "SELECT COUNT(*) AS thoughts, COUNT(DISTINCT user_id) AS contributors FROM verse_thoughts WHERE status = 'live' AND created_at >= ?",
+      [weekAgo],
+    );
+    const topBooks = await query(
+      "SELECT book_id AS bookId, COUNT(*) AS thoughts, COUNT(DISTINCT user_id) AS contributors FROM verse_thoughts WHERE status = 'live' GROUP BY book_id ORDER BY thoughts DESC, book_id LIMIT 5",
+    );
+    const topChapters = await query(
+      "SELECT book_id AS bookId, chapter, COUNT(*) AS thoughts, COUNT(DISTINCT user_id) AS contributors FROM verse_thoughts WHERE status = 'live' GROUP BY book_id, chapter ORDER BY thoughts DESC, book_id, chapter LIMIT 5",
+    );
+    const topVerses = await query(
+      "SELECT book_id AS bookId, chapter, verse, COUNT(*) AS thoughts, COUNT(DISTINCT user_id) AS contributors FROM verse_thoughts WHERE status = 'live' GROUP BY book_id, chapter, verse ORDER BY thoughts DESC, book_id, chapter, verse LIMIT 5",
+    );
+    const recent = await query(
+      `SELECT t.id, t.book_id AS bookId, t.chapter, t.verse, t.body, t.created_at AS createdAt, u.name AS name
+        FROM verse_thoughts t LEFT JOIN users u ON u.id = t.user_id
+        WHERE t.status = 'live' ORDER BY t.created_at DESC, t.id DESC LIMIT 12`,
+    );
+    res.json({
+      totals: {
+        thoughts: totals[0]?.thoughts ?? 0,
+        contributors: totals[0]?.contributors ?? 0,
+        verses: totals[0]?.verses ?? 0,
+        reported: totals[0]?.reported ?? 0,
+        hidden: totals[0]?.hidden ?? 0,
+      },
+      week: { thoughts: week[0]?.thoughts ?? 0, contributors: week[0]?.contributors ?? 0 },
+      topBooks,
+      topChapters,
+      topVerses,
+      recent,
+    });
+  }),
+);
+
+studioRouter.get(
+  '/thoughts/moderation',
+  asyncHandler(async (req, res) => {
+    staffThoughtsGuard(req);
+    const filter = cleanText(req.query.filter, 12) || 'queue';
+    const conditions = [];
+    if (filter === 'reported') conditions.push("status = 'live' AND report_count > 0");
+    else if (filter === 'hidden') conditions.push("status = 'hidden'");
+    else if (filter === 'live') conditions.push("status = 'live'");
+    else conditions.push("status = 'live' AND report_count > 0 OR status = 'hidden'");
+    const where = conditions.join(' AND ') === conditions[0] ? conditions[0] : `(${conditions[0]})`;
+    const rows = await query(
+      `SELECT t.id, t.book_id AS bookId, t.chapter, t.verse, t.body, t.status, t.report_count AS reportCount,
+        t.created_at AS createdAt, t.updated_at AS updatedAt, u.name AS name
+        FROM verse_thoughts t LEFT JOIN users u ON u.id = t.user_id
+        WHERE ${where}
+        ORDER BY t.report_count DESC, t.created_at DESC LIMIT 100`,
+    );
+    res.json({ items: rows });
+  }),
+);
+
+studioRouter.post(
+  '/thoughts/:id/hide',
+  asyncHandler(async (req, res) => {
+    if (req.user?.role !== 'admin')
+      throw new ApiError(403, 'Only administrators can hide contributions.', 'FORBIDDEN');
+    const rows = await query('SELECT * FROM verse_thoughts WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That thought was not found.', 'NOT_FOUND');
+    await exec("UPDATE verse_thoughts SET status = 'hidden', updated_at = ? WHERE id = ?", [nowIso(), req.params.id]);
+    await audit(req.user.id, 'thought.hide', req.params.id, { bookId: rows[0].book_id, chapter: rows[0].chapter, verse: rows[0].verse });
+    res.json({ ok: true, status: 'hidden' });
+  }),
+);
+
+studioRouter.post(
+  '/thoughts/:id/restore',
+  asyncHandler(async (req, res) => {
+    if (req.user?.role !== 'admin')
+      throw new ApiError(403, 'Only administrators can restore contributions.', 'FORBIDDEN');
+    const rows = await query('SELECT * FROM verse_thoughts WHERE id = ? LIMIT 1', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That thought was not found.', 'NOT_FOUND');
+    await exec("UPDATE verse_thoughts SET status = 'live', updated_at = ? WHERE id = ?", [nowIso(), req.params.id]);
+    await audit(req.user.id, 'thought.restore', req.params.id, { bookId: rows[0].book_id, chapter: rows[0].chapter, verse: rows[0].verse });
+    res.json({ ok: true, status: 'live' });
+  }),
+);
