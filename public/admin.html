@@ -4568,6 +4568,85 @@ textarea {
   }
 }
 
+/* ====== verse thoughts module ====== */
+.stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px;
+}
+.stat-row .stat {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--overlay);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stat-row .stat strong {
+  font-size: 22px;
+  color: var(--text);
+}
+.stat-row .stat span {
+  font-size: 11px;
+  color: var(--muted);
+}
+.thoughts-top {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+.thoughts-top h3 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.top-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.top-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  border-bottom: 1px dashed var(--border);
+  padding-bottom: 6px;
+}
+.top-list li strong {
+  color: var(--link);
+  white-space: nowrap;
+}
+.thoughts-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.recent-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--overlay);
+}
+.recent-item strong {
+  font-size: 12px;
+  margin-right: 8px;
+}
+.recent-item .ref {
+  font-size: 11px;
+  color: var(--link);
+}
+.recent-item p {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--secondary, var(--text));
+  line-height: 1.5;
+}
+
     </style>
   </head>
   <body>
@@ -5422,6 +5501,46 @@ textarea {
             </section>
           </div>
 
+          <div id="sec-thoughts" class="sec">
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">BEACON OF HOPE STUDIO</span>
+                <h1>Verse thoughts</h1>
+                <p class="page-sub">The public conversation members are having on Scripture, across every bible version.</p>
+              </div>
+            </div>
+            <section class="panel">
+              <div class="stat-row" id="thoughtsStats"></div>
+            </section>
+            <section class="panel">
+              <h2>Where the conversation is</h2>
+              <div class="thoughts-top" id="thoughtsTop"></div>
+            </section>
+            <section class="panel">
+              <h2>Recent activity</h2>
+              <div id="thoughtsRecent" class="thoughts-recent"></div>
+            </section>
+            <section class="panel">
+              <h2>Moderation queue</h2>
+              <p class="page-sub">Reported and hidden contributions. Administrators hide or restore; every count in the app reflects live rows only.</p>
+              <div class="scroll">
+                <table id="thoughtsQueue">
+                  <thead>
+                    <tr>
+                      <th>Who</th>
+                      <th>Reference</th>
+                      <th>Thought</th>
+                      <th>Status</th>
+                      <th>Reports</th>
+                      <th>When</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
           <div id="sec-audit" class="sec">
             <div class="page-heading">
               <div>
@@ -7548,6 +7667,7 @@ function buildNav() {
         ["overview", "grid", "Overview"],
         ["devotions", "book", "Devotionals"],
         ["inspirations", "play", "Inspirations"],
+        ["thoughts", "message", "Verse thoughts"],
       ],
     ],
     [
@@ -7569,7 +7689,7 @@ function buildNav() {
   $("nav").innerHTML = groups
     .map(([label, items]) => {
       const rows = items.filter(
-        ([id]) => isAdmin() || ["devotions", "inspirations"].includes(id),
+        ([id]) => isAdmin() || ["devotions", "inspirations", "thoughts"].includes(id),
       );
       return rows.length
         ? '<span class="nav-heading">' +
@@ -7652,13 +7772,14 @@ async function activate(id) {
     overview: "Overview",
     devotions: "Devotionals",
     inspirations: "Inspirations",
+    thoughts: "Verse thoughts",
     people: "People & permissions",
     finances: "Giving & finances",
     ai: "AI access & plans",
     broadcasts: "WhatsApp",
     audit: "Activity & audit",
   };
-  if (!names[id] || (!isAdmin() && !["devotions", "inspirations"].includes(id)))
+  if (!names[id] || (!isAdmin() && !["devotions", "inspirations", "thoughts"].includes(id)))
     return;
   if (
     page !== id &&
@@ -7707,6 +7828,7 @@ async function activate(id) {
     ai: loadAi,
     broadcasts: loadWhatsapp,
     audit: loadAudit,
+    thoughts: loadThoughts,
   };
   await loaders[id]();
 }
@@ -8778,6 +8900,108 @@ async function testWhatsappSend(id) {
     ))
   )
     await performWhatsappSend(id);
+}
+/* ====== verse thoughts ====== */
+function thoughtBookName(id) {
+  return (typeof BOOKS !== "undefined" && BOOKS[id - 1]) || "Book " + id;
+}
+function thoughtRefText(bookId, chapter, verse) {
+  return bookName(bookId) + " " + chapter + ":" + verse;
+}
+function thoughtStat(label, value) {
+  return '<div class="stat"><strong>' + esc(String(value)) + "</strong><span>" + esc(label) + "</span></div>";
+}
+function topList(rows) {
+  return rows.length
+    ? '<ul class="top-list">' +
+        rows
+          .map(
+            (row) =>
+              "<li><span>" + esc(row[0]) + "</span><strong>" + esc(row[1]) + "</strong></li>",
+          )
+          .join("") +
+        "</ul>"
+    : '<p class="muted">Nothing yet.</p>';
+}
+async function loadThoughts() {
+  const statsBox = $("thoughtsStats");
+  statsBox.innerHTML = '<p class="muted">Loading…</p>';
+  try {
+    const [stats, queue] = await Promise.all([
+      api("/studio/thoughts/stats"),
+      api("/studio/thoughts/moderation?filter=queue"),
+    ]);
+    statsBox.innerHTML = [
+      thoughtStat("Contributions", stats.totals.thoughts),
+      thoughtStat("Contributors", stats.totals.contributors),
+      thoughtStat("Verses discussed", stats.totals.verses),
+      thoughtStat("This week", stats.week.thoughts + " by " + stats.week.contributors),
+      thoughtStat("Reported", stats.totals.reported),
+      thoughtStat("Hidden", stats.totals.hidden),
+    ].join("");
+    $("thoughtsTop").innerHTML =
+      "<div><h3>Top books</h3>" +
+      topList(stats.topBooks.map((r) => [thoughtBookName(r.bookId), r.thoughts + " · " + r.contributors])) +
+      '</div><div><h3>Top chapters</h3>' +
+      topList(stats.topChapters.map((r) => [thoughtBookName(r.bookId) + " " + r.chapter, r.thoughts + " · " + r.contributors])) +
+      '</div><div><h3>Top verses</h3>' +
+      topList(stats.topVerses.map((r) => [thoughtRefText(r.bookId, r.chapter, r.verse), r.thoughts + " · " + r.contributors])) +
+      "</div>";
+    $("thoughtsRecent").innerHTML = stats.recent.length
+      ? stats.recent
+          .map(
+            (r) =>
+              '<div class="recent-item"><strong>' +
+              esc(r.name || "—") +
+              '</strong><span class="ref">' +
+              esc(thoughtRefText(r.bookId, r.chapter, r.verse)) +
+              "</span><p>" +
+              esc(String(r.body || "").slice(0, 140)) +
+              "</p></div>",
+          )
+          .join("")
+      : '<p class="muted">No contributions yet.</p>';
+    renderThoughtsQueue(queue.items);
+  } catch (error) {
+    statsBox.innerHTML =
+      '<p class="muted">Verse thoughts could not load right now. ' + esc(error.message || "") + "</p>";
+  }
+}
+function renderThoughtsQueue(items) {
+  const admin = isAdmin();
+  $("thoughtsQueue").querySelector("tbody").innerHTML = items.length
+    ? items
+        .map(
+          (r) =>
+            "<tr><td>" +
+            esc(r.name || "—") +
+            '</td><td class="reason">' +
+            esc(thoughtRefText(r.bookId, r.chapter, r.verse)) +
+            '</td><td class="reason">' +
+            esc(String(r.body || "").slice(0, 120)) +
+            "</td><td>" +
+            esc(r.status) +
+            "</td><td>" +
+            esc(String(r.reportCount)) +
+            "</td><td>" +
+            esc(when(r.createdAt)) +
+            "</td><td>" +
+            (admin
+              ? '<button class="btn ghost" data-thought-action="hide" data-id="' +
+                r.id +
+                '"' +
+                (r.status === "hidden" ? " disabled" : "") +
+                ">Hide</button> " +
+                '<button class="btn ghost" data-thought-action="restore" data-id="' +
+                r.id +
+                '"' +
+                (r.status === "live" ? " disabled" : "") +
+                ">Restore</button>"
+              : "—") +
+            "</td></tr>",
+        )
+        .join("")
+    : '<tr><td colspan="7">Nothing in the queue. The conversation is healthy.</td></tr>';
 }
 async function loadAudit() {
   loadingTable("auditTable", 5);
