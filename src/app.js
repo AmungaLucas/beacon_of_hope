@@ -66,9 +66,9 @@ export async function createApp() {
   app.use('/api/v1/studio', whatsappRouter);
   app.use('/api/v1', adminRouter);
 
-  // Ministry admin dashboard: static page from the same origin; its API calls
-  // authenticate with the ADMIN_TOKEN held in the server environment.
-  app.get(['/admin', '/admin/'], (_req, res) => {
+  // The standalone Studio authenticates API requests with a staff session.
+  app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(fileURLToPath(new URL('../public/admin.html', import.meta.url)));
   });
 
