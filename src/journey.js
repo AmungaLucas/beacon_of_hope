@@ -58,10 +58,9 @@ const BOOK_NAMES = [
   '2 Peter', '1 John', '2 John', '3 John', 'Jude', 'Revelation',
 ];
 
-memberRouter.use(requireAuth);
-
-function requireLocalDate(value, field = 'localDate') {
-  if (typeof value !== 'string' || !DATE_RE.test(value) || !isValidDate(value))
+// Auth is applied per route (not router-wide): this router mounts at /api/v1,
+// so a router-level requireAuth would leak onto sibling public routes.
+function requireLocalDate(value, field = 'localDate') {  if (typeof value !== 'string' || !DATE_RE.test(value) || !isValidDate(value))
     throw new ApiError(400, 'Provide the date in the YYYY-MM-DD format.', 'DATE_INVALID');
   return value;
 }
@@ -126,6 +125,7 @@ function streakView(result) {
 // --- Mood check-in (single-select, optional note, upsert per local day) ---
 memberRouter.post(
   '/mood',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const localDate = requireLocalDate(req.body?.localDate);
     const mood = cleanText(req.body?.mood, 20).toLowerCase();
@@ -171,6 +171,7 @@ memberRouter.post(
 
 memberRouter.get(
   '/mood',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const date = typeof req.query.date === 'string' && DATE_RE.test(req.query.date) ? req.query.date : null;
     const rows = date
@@ -182,6 +183,7 @@ memberRouter.get(
 
 memberRouter.get(
   '/mood/history',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const days = clampInt(req.query.days, 1, 90, 30);
     const asOf = typeof req.query.asOf === 'string' && DATE_RE.test(req.query.asOf) ? req.query.asOf : null;
@@ -196,6 +198,7 @@ memberRouter.get(
 // --- Daily journey completion (idempotent per local day) ---
 memberRouter.post(
   '/journey/complete',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const localDate = requireLocalDate(req.body?.localDate);
     const today = req.body?.today ? requireLocalDate(req.body.today, 'today') : localDate;
@@ -239,6 +242,7 @@ memberRouter.post(
 // --- Backfill: yesterday only, closed once today is completed (E1-E5) ---
 memberRouter.post(
   '/journey/backfill',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const today = requireLocalDate(req.body?.today, 'today');
     const localDate = requireLocalDate(req.body?.localDate);
@@ -283,6 +287,7 @@ memberRouter.post(
 // --- Today screen status: completion, mood, streak, and the due devotional ---
 memberRouter.get(
   '/journey/status',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const date = typeof req.query.date === 'string' && DATE_RE.test(req.query.date) ? req.query.date : null;
     const asOf = date ?? requireLocalDate(req.query.today ?? '', 'today');
@@ -321,6 +326,7 @@ function csvField(value) {
 
 memberRouter.get(
   '/journal/export',
+  requireAuth,
   asyncHandler(async (req, res) => {
     const format = (req.query.format ?? 'json').toString() === 'csv' ? 'csv' : 'json';
     const scope = ['journal', 'notes'].includes((req.query.type ?? '').toString()) ? req.query.type.toString() : 'all';
@@ -382,6 +388,7 @@ const BIBLE_CACHE_DAYS = 60;
 
 memberRouter.get(
   '/bible/passage',
+  requireAuth,
   asyncHandler(async (req, res) => {
     if (!config.bible.apiKey)
       throw new ApiError(503, 'Scripture delivery is not configured yet. Please try again later.', 'BIBLE_NOT_CONFIGURED');
