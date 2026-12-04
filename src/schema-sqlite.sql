@@ -156,3 +156,55 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Journey v1: mood check-ins, journal reflections, completions, grace, bible cache.
+CREATE TABLE IF NOT EXISTS mood_entries (
+  user_id TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  mood TEXT NOT NULL,
+  note TEXT NULL,
+  tz_offset TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, local_date)
+);
+CREATE INDEX IF NOT EXISTS idx_mood_date ON mood_entries (local_date);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  user_id TEXT NOT NULL,
+  journey_date TEXT NOT NULL,
+  id TEXT NOT NULL,
+  devotional_id TEXT NULL,
+  prompt TEXT NULL,
+  body TEXT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, journey_date)
+);
+CREATE INDEX IF NOT EXISTS idx_journal_id ON journal_entries (id);
+
+CREATE TABLE IF NOT EXISTS journey_completions (
+  user_id TEXT NOT NULL,
+  local_date TEXT NOT NULL,
+  completed_at_utc TEXT NOT NULL,
+  tz_offset_at_completion TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'live',
+  synced INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, local_date)
+);
+CREATE INDEX IF NOT EXISTS idx_completion_date ON journey_completions (local_date);
+
+CREATE TABLE IF NOT EXISTS grace_uses (
+  user_id TEXT NOT NULL,
+  local_date_missed TEXT NOT NULL,
+  used_at_utc TEXT NOT NULL,
+  PRIMARY KEY (user_id, local_date_missed)
+);
+
+CREATE TABLE IF NOT EXISTS bible_cache (
+  ref_key TEXT PRIMARY KEY,
+  translation TEXT NOT NULL,
+  content TEXT NULL,
+  fetched_at TEXT NOT NULL
+);

@@ -71,6 +71,14 @@ const env = {
   // it from the dashboard.
   cronSecret: get('CRON_SECRET') || '',
 
+  // Bible delivery. The API.BIBLE key stays server-side; passages are cached
+  // in the bible_cache table so the API is never on the critical path.
+  bible: {
+    apiKey: get('API_BIBLE_KEY'),
+    bibleId: get('API_BIBLE_BIBLE_ID') || '78a9f6124f344018-01', // NIV 2011
+    baseUrl: (get('API_BIBLE_BASE_URL') || 'https://rest.api.bible').replace(/\/+$/, ''),
+  },
+
   // WhatsApp broadcast gateway. Meta's Cloud API cannot post to normal
   // groups, so publishes go through a webhook gateway (hosted service or a
   // self-hosted bridge). Unset = broadcasts are queued but never sent.

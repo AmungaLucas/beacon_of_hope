@@ -20,8 +20,10 @@ import {
   isIsoDateTime,
   likePattern,
   nowIso,
+  utcDateToday,
   uuid,
 } from './util.js';
+import { addDays } from './streak.js';
 
 // Curated rotation for the daily autofill (cPanel cron / dashboard button):
 // well-known, pastoral passages cycling by day of year.
@@ -628,6 +630,41 @@ studioRouter.get(
         details: row.details ? JSON.parse(row.details) : null,
         createdAt: row.created_at,
       })),
+    });
+  }),
+);
+
+// Mood check-ins: aggregate insights only. No note text and no user ids leave
+// this endpoint — the studio sees the shape of the congregation, not confessions.
+studioRouter.get(
+  '/mood/summary',
+  requireRole('editor'),
+  asyncHandler(async (req, res) => {
+    const asOf = typeof req.query.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.asOf)
+      ? req.query.asOf
+      : utcDateToday();
+    const cutoff7 = addDays(asOf, -6);
+    const cutoff30 = addDays(asOf, -29);
+
+    const [byMood, perDay, total30Rows] = await Promise.all([
+      query(
+        `SELECT mood, COUNT(*) AS n FROM mood_entries WHERE local_date >= ? GROUP BY mood ORDER BY n DESC`,
+        [cutoff7],
+      ),
+      query(
+        `SELECT local_date, COUNT(*) AS n FROM mood_entries WHERE local_date >= ? GROUP BY local_date ORDER BY local_date DESC`,
+        [cutoff7],
+      ),
+      query(`SELECT COUNT(*) AS total FROM mood_entries WHERE local_date >= ?`, [cutoff30]),
+    ]);
+
+    res.json({
+      asOf,
+      windowDays: 7,
+      total7: byMood.reduce((sum, r) => sum + Number(r.n), 0),
+      total30: Number(total30Rows[0]?.total ?? 0),
+      byMood: byMood.map((r) => ({ mood: r.mood, count: Number(r.n) })),
+      perDay: perDay.map((r) => ({ date: r.local_date, count: Number(r.n) })),
     });
   }),
 );

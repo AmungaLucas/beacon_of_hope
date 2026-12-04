@@ -157,3 +157,56 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
   created_at VARCHAR(40) NOT NULL,
   updated_at VARCHAR(40) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Journey v1: mood check-ins, journal reflections, completions, grace, bible cache.
+-- All additive; existing tables are never altered.
+CREATE TABLE IF NOT EXISTS mood_entries (
+  user_id VARCHAR(64) NOT NULL,
+  local_date CHAR(10) NOT NULL,
+  mood VARCHAR(20) NOT NULL,
+  note VARCHAR(300) NULL,
+  tz_offset VARCHAR(8) NOT NULL DEFAULT '',
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (user_id, local_date),
+  INDEX idx_mood_date (local_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  user_id VARCHAR(64) NOT NULL,
+  journey_date CHAR(10) NOT NULL,
+  id VARCHAR(64) NOT NULL,
+  devotional_id VARCHAR(64) NULL,
+  prompt TEXT NULL,
+  body TEXT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (user_id, journey_date),
+  INDEX idx_journal_id (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS journey_completions (
+  user_id VARCHAR(64) NOT NULL,
+  local_date CHAR(10) NOT NULL,
+  completed_at_utc VARCHAR(40) NOT NULL,
+  tz_offset_at_completion VARCHAR(8) NOT NULL DEFAULT '',
+  source VARCHAR(16) NOT NULL DEFAULT 'live',
+  synced TINYINT NOT NULL DEFAULT 1,
+  created_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (user_id, local_date),
+  INDEX idx_completion_date (local_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS grace_uses (
+  user_id VARCHAR(64) NOT NULL,
+  local_date_missed CHAR(10) NOT NULL,
+  used_at_utc VARCHAR(40) NOT NULL,
+  PRIMARY KEY (user_id, local_date_missed)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS bible_cache (
+  ref_key CHAR(90) PRIMARY KEY,
+  translation CHAR(16) NOT NULL,
+  content MEDIUMTEXT NULL,
+  fetched_at VARCHAR(40) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

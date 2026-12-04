@@ -205,6 +205,14 @@
         <h2 class="page-title">Overview</h2>
         <p class="page-sub">Giving, content and WhatsApp at a glance.</p>
         <div class="cards" id="cards"></div>
+        <section class="panel" id="moodPanel" style="display:none">
+          <div class="bar"><h2 style="margin:0; font-size:15px">Mood check-ins</h2><span class="hint" id="moodHint"></span></div>
+          <div class="scroll"><table id="moodTable">
+            <thead><tr><th>Mood</th><th>Check-ins · 7 days</th><th style="width:45%">Share</th></tr></thead>
+            <tbody></tbody>
+          </table></div>
+          <div class="hint" style="margin-top:8px">Aggregates only — individual check-ins and notes stay private to each member.</div>
+        </section>
       </div>
 
       <div id="sec-devotions" class="sec">
@@ -525,6 +533,22 @@ async function loadOverview() {
       card('People', c.users, '', `${c.devotionals} devotionals · ${c.notes} notes`) +
       card('WhatsApp', wa.configured ? 'Connected' : 'Not set up', wa.configured ? 'green' : '',
         `${(wa.items || []).filter((i) => i.status === 'sent').length} sent · ${(wa.items || []).filter((i) => i.status === 'queued').length} queued`);
+    // Mood insights: aggregates only, degrade quietly when unavailable.
+    try {
+      const mood = await api('/studio/mood/summary');
+      const top = mood.byMood[0];
+      $('cards').innerHTML +=
+        card('Mood check-ins · 7 days', mood.total7, 'gold', top ? `top mood: ${top.mood}` : 'no check-ins yet');
+      const max = Math.max(1, ...mood.byMood.map((m) => m.count));
+      $('moodPanel').style.display = '';
+      $('moodHint').textContent = `${mood.total30} check-ins in 30 days`;
+      $('moodTable').querySelector('tbody').innerHTML = mood.byMood.map((m) => `
+        <tr>
+          <td style="text-transform:capitalize">${esc(m.mood)}</td>
+          <td>${m.count}</td>
+          <td><div style="background:var(--gold); height:8px; border-radius:4px; width:${Math.round((m.count * 100) / max)}%"></div></td>
+        </tr>`).join('') || '<tr><td colspan="3">No check-ins yet.</td></tr>';
+    } catch { /* mood panel stays hidden for restricted roles */ }
   } catch (e) { if (e.message !== 'auth') $('cards').innerHTML = `<div class="card"><div class="err">⚠ ${esc(e.message)}</div></div>`; }
 }
 
