@@ -383,18 +383,59 @@ memberRouter.get(
   }),
 );
 
-// api.bible returns HTML content; strip it to plain reading text.
-function htmlToText(html) {
-  return String(html)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, ' ')
-    .trim();
+// api.bible `content-type=json` returns a node tree in which scripture text
+// lives in {type:'text'} nodes carrying attrs.verseId (e.g. "JHN.3.16"); the
+// printed verse number is a sibling node without a verseId. Walk the tree,
+// group text by verseId, and produce per-verse rows the app can cache and
+// render verse-by-verse.
+function parseApiBibleJson(data) {
+  const verses = [];
+  const index = new Map();
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    const verseId = node?.attrs?.verseId;
+    const isText = node.type === 'text' && typeof node.text === 'string';
+    if (isText && verseId) {
+      const number = Number(String(verseId).split('.').pop());
+      if (Number.isInteger(number) && number > 0) {
+        let entry = index.get(number);
+        if (!entry) {
+          entry = { verse: number, text: '' };
+          index.set(number, entry);
+          verses.push(entry);
+        }
+        entry.text = `${entry.text} ${node.text}`.replace(/\s+/g, ' ').trim();
+      }
+    }
+    for (const item of node.items ?? []) walk(item);
+  }
+  walk(data?.content);
+  verses.sort((a, b) => a.verse - b.verse);
+  if (!verses.length) return null;
+  const text = verses.map((verse) => `${verse.verse} ${verse.text}`).join(' ');
+  return { verses, text };
+}
+
+// The cache stores the per-verse JSON (so passages can be re-served offline
+// and verse-aligned); rows written by the older text-only proxy stay readable.
+function parseCachedPassage(content) {
+  if (typeof content !== 'string' || !content) return null;
+  try {
+    const parsed = JSON.parse(content);
+    if (Array.isArray(parsed?.verses) && parsed.verses.length) {
+      return {
+        verses: parsed.verses,
+        text: parsed.verses.map((verse) => `${verse.verse} ${verse.text}`).join(' '),
+      };
+    }
+  } catch {
+    // legacy plain-text row
+  }
+  return { verses: null, text: content };
 }
 
 // --- Journal: one editable reflection per journey day, autosaved, device-first ---
@@ -467,6 +508,17 @@ memberRouter.get(
     if (!config.bible.apiKey)
       throw new ApiError(503, 'Scripture delivery is not configured yet. Please try again later.', 'BIBLE_NOT_CONFIGURED');
 
+    const requested = String(req.query.translation ?? 'appniv');
+    const meta = config.bible.versions[requested];
+    if (!meta) throw new ApiError(400, 'That translation is not available.', 'TRANSLATION_UNKNOWN');
+    if (!meta.bibleId)
+      throw new ApiError(
+        503,
+        'That translation is not provisioned yet. Please try again later.',
+        'BIBLE_NOT_PROVISIONED',
+      );
+    const translation = requested;
+
     const bookId = clampInt(req.query.bookId, 1, 66, 0);
     if (!bookId) throw new ApiError(400, 'Provide a book between 1 and 66.', 'BOOK_INVALID');
     const chapter = clampInt(req.query.chapter, 1, 176, 0);
@@ -474,25 +526,26 @@ memberRouter.get(
     const verseStart = clampInt(req.query.verseStart, 1, 176, 1);
     const verseEnd = Math.min(Math.max(clampInt(req.query.verseEnd, 1, 176, verseStart), verseStart), verseStart + 39);
 
-    const translation = 'niv';
     const usfm = USFM[bookId - 1];
     const passageId =
       verseStart === verseEnd ? `${usfm}.${chapter}.${verseStart}` : `${usfm}.${chapter}.${verseStart}-${usfm}.${chapter}.${verseEnd}`;
     const refKey = `${translation}:${bookId}.${chapter}.${verseStart}-${verseEnd}`;
 
     const cached = await query('SELECT content, fetched_at FROM bible_cache WHERE ref_key = ?', [refKey]);
-    if (cached.length && daysBetween(cached[0].fetched_at.slice(0, 10), nowIso().slice(0, 10)) <= BIBLE_CACHE_DAYS) {
+    const fromCache = parseCachedPassage(cached[0]?.content);
+    if (cached.length && fromCache && daysBetween(cached[0].fetched_at.slice(0, 10), nowIso().slice(0, 10)) <= BIBLE_CACHE_DAYS) {
       return res.json({
         translation,
         reference: `${BOOK_NAMES[bookId - 1]} ${chapter}:${verseStart}${verseStart === verseEnd ? '' : '-' + verseEnd}`,
-        text: cached[0].content,
+        text: fromCache.text,
+        verses: fromCache.verses,
         cached: true,
       });
     }
 
-    let data;
+    let parsed;
     try {
-      const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(config.bible.bibleId)}/passages/${encodeURIComponent(passageId)}`;
+      const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(meta.bibleId)}/passages/${encodeURIComponent(passageId)}?content-type=json`;
       const response = await fetch(url, {
         headers: { 'api-key': config.bible.apiKey, accept: 'application/json' },
         signal: AbortSignal.timeout(12_000),
@@ -503,16 +556,17 @@ memberRouter.get(
         throw new Error(`api.bible responded ${response.status}`);
       }
       const payload = await response.json();
-      data = payload?.data ?? null;
-      if (!data?.content) throw new Error('api.bible returned an empty passage');
+      parsed = parseApiBibleJson(payload?.data);
+      if (!parsed) throw new Error('api.bible returned an empty passage');
     } catch (error) {
       if (error instanceof ApiError) throw error;
       // Stale cache is better than an error when the network is down.
-      if (cached.length) {
+      if (fromCache) {
         return res.json({
           translation,
           reference: `${BOOK_NAMES[bookId - 1]} ${chapter}:${verseStart}${verseStart === verseEnd ? '' : '-' + verseEnd}`,
-          text: cached[0].content,
+          text: fromCache.text,
+          verses: fromCache.verses,
           cached: true,
           stale: true,
         });
@@ -521,11 +575,10 @@ memberRouter.get(
     }
 
     const reference = `${BOOK_NAMES[bookId - 1]} ${chapter}:${verseStart}${verseStart === verseEnd ? '' : '-' + verseEnd}`;
-    const text = htmlToText(data.content);
     const at = nowIso();
     const updated = await exec('UPDATE bible_cache SET translation = ?, content = ?, fetched_at = ? WHERE ref_key = ?', [
       translation,
-      text,
+      JSON.stringify({ verses: parsed.verses }),
       at,
       refKey,
     ]);
@@ -533,11 +586,11 @@ memberRouter.get(
       await exec('INSERT INTO bible_cache (ref_key, translation, content, fetched_at) VALUES (?, ?, ?, ?)', [
         refKey,
         translation,
-        text,
+        JSON.stringify({ verses: parsed.verses }),
         at,
       ]);
     }
 
-    res.json({ translation, reference, text, cached: false });
+    res.json({ translation, reference, text: parsed.text, verses: parsed.verses, cached: false });
   }),
 );

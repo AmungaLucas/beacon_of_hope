@@ -54,6 +54,37 @@ before(async () => {
         res.end(JSON.stringify({ error: 'mock upstream failure' }));
         return;
       }
+      // Mock api.bible upstream: /v1/bibles/<id>/passages/<USFM.CH.V[-V2]>?content-type=json
+      const bibleMatch = /^\/v1\/bibles\/([^/]+)\/passages\/([A-Z0-9]{3})\.(\d+)\.(\d+)(?:-([A-Z0-9]{3})\.(\d+)\.(\d+))?/.exec(req.url ?? '');
+      if (bibleMatch) {
+        const [, bibleId, usfm, chapter, verse, , , verseEndRaw] = bibleMatch;
+        const verseEnd = Number(verseEndRaw ?? verse);
+        const verseStart = Number(verse);
+        if (Number(chapter) === 5) {
+          res.writeHead(404, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ statusCode: 404, error: 'Not Found' }));
+          return;
+        }
+        const verses = [];
+        for (let v = verseStart; v <= verseEnd; v += 1) {
+          verses.push({
+            verse: v,
+            text: `Mocked scripture text for ${usfm} ${chapter}:${v} (${bibleId}).`,
+          });
+        }
+        const content = verses.map((item) => ({
+          name: 'para',
+          type: 'tag',
+          attrs: { style: 'p' },
+          items: [
+            { name: 'verse', type: 'tag', attrs: { number: String(item.verse) }, items: [{ text: String(item.verse), type: 'text' }] },
+            { text: item.text, type: 'text', attrs: { verseId: `${usfm}.${chapter}.${item.verse}` } },
+          ],
+        }));
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ data: { id: `${bibleId}`, content } }));
+        return;
+      }
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -87,6 +118,8 @@ before(async () => {
       PAYSTACK_WEBHOOK_SECRET: 'whsec_test',
       GIVING_MINIMUM: '10',
       GIVING_MAXIMUM: '50000',
+      API_BIBLE_KEY: 'test-key',
+      API_BIBLE_BASE_URL: `http://127.0.0.1:${MOCK_PORT}`,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -157,6 +190,59 @@ test('duplicate registration is rejected with a readable error', async () => {
     expect: 409,
   });
   assert.equal(json.code, 'EMAIL_TAKEN');
+});
+
+// --- Bible passage proxy (offline bibles ship in the app; these stream online) ---
+test('bible passage streams a translation with per-verse rows and caches it', async () => {
+  const { json } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Bible Reader', email: 'bible-reader@example.test', password: 'Test-only-password42' },
+    expect: 201,
+  });
+  const token = json.token;
+  const first = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&verseEnd=17&translation=appniv', { token });
+  assert.equal(first.json.translation, 'appniv');
+  assert.equal(first.json.reference, 'John 3:16-17');
+  assert.deepEqual(first.json.verses.map((verse) => verse.verse), [16, 17]);
+  assert.match(first.json.text, /Mocked scripture text/);
+  assert.equal(first.json.cached, false);
+  const second = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&verseEnd=17&translation=appniv', { token });
+  assert.equal(second.json.cached, true);
+  assert.equal(second.json.verses[0].text, first.json.verses[0].text);
+});
+
+test('bible passage defaults to appniv', async () => {
+  const { json } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Bible Reader Two', email: 'bible-reader2@example.test', password: 'Test-only-password42' },
+    expect: 201,
+  });
+  const def = await api('/bible/passage?bookId=19&chapter=23&verseStart=1&verseEnd=1', { token: json.token });
+  assert.equal(def.json.translation, 'appniv');
+  assert.equal(def.json.reference, 'Psalms 23:1');
+});
+
+test('bible passage rejects unknown translations and unprovisioned ones', async () => {
+  const { json } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Bible Reader Three', email: 'bible-reader3@example.test', password: 'Test-only-password42' },
+    expect: 201,
+  });
+  const token = json.token;
+  const unknown = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&translation=fantasy', { token, expect: 400 });
+  assert.equal(unknown.json.code, 'TRANSLATION_UNKNOWN');
+  const unprovisioned = await api('/bible/passage?bookId=43&chapter=3&verseStart=16&translation=msg', { token, expect: 503 });
+  assert.equal(unprovisioned.json.code, 'BIBLE_NOT_PROVISIONED');
+});
+
+test('bible passage maps a missing passage to a readable 404', async () => {
+  const { json } = await api('/auth/register', {
+    method: 'POST',
+    body: { name: 'Bible Reader Four', email: 'bible-reader4@example.test', password: 'Test-only-password42' },
+    expect: 201,
+  });
+  const missing = await api('/bible/passage?bookId=19&chapter=5&verseStart=1&translation=appniv', { token: json.token, expect: 404 });
+  assert.equal(missing.json.code, 'PASSAGE_NOT_FOUND');
 });
 
 test('wrong password reports invalid credentials', async () => {

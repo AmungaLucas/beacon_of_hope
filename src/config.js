@@ -78,10 +78,27 @@ const env = {
 
   // Bible delivery. The API.BIBLE key stays server-side; passages are cached
   // in the bible_cache table so the API is never on the critical path.
+  // The app reads offline open-source bibles (KJV English, Biblica Neno
+  // Swahili) from its own bundle; the translations below stream online via
+  // API.BIBLE. `msg` stays disabled (no bible id) until The Message is
+  // provisioned for this API.BIBLE key — then set API_BIBLE_MSG_ID.
   bible: {
     apiKey: get('API_BIBLE_KEY'),
-    bibleId: get('API_BIBLE_BIBLE_ID') || '78a9f6124f344018-01', // NIV 2011
     baseUrl: (get('API_BIBLE_BASE_URL') || 'https://rest.api.bible').replace(/\/+$/, ''),
+    versions: {
+      appniv: {
+        bibleId: get('API_BIBLE_BIBLE_ID') || '78a9f6124f344018-01', // NIV 2011
+        name: 'App NIV',
+        copyright:
+          'Scripture taken from the New International Version®, NIV®. © 1973, 2011 by Biblica, Inc. Used with permission. Served via API.BIBLE.',
+      },
+      msg: {
+        bibleId: get('API_BIBLE_MSG_ID') || '', // provision The Message on API.BIBLE first
+        name: 'The Message',
+        copyright:
+          'The Message (MSG). Copyright © 1993, 2002, 2018 by Eugene H. Peterson. Served via API.BIBLE.',
+      },
+    },
   },
 
   // WhatsApp broadcast gateway. Meta's Cloud API cannot post to normal
