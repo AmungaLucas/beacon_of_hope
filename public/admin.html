@@ -242,7 +242,7 @@
           </div>
           <div class="bar" style="margin-top:12px">
             <button class="gold" id="devGenerate">✦ Generate draft with AI</button>
-            <span class="hint">Generates both languages from the passage above — review before saving.</span>
+            <span class="hint">Generates the English draft — Kiswahili is translated automatically. Review before saving.</span>
           </div>
           <div class="fieldpair"><h3>English</h3>
             <label class="f">Title</label><input id="en_title">
@@ -251,14 +251,6 @@
             <label class="f">Application</label><textarea id="en_application"></textarea>
             <label class="f">Prayer</label><textarea id="en_prayer"></textarea>
             <label class="f">Question</label><textarea id="en_question"></textarea>
-          </div>
-          <div class="fieldpair"><h3>Kiswahili</h3>
-            <label class="f">Title</label><input id="sw_title">
-            <label class="f">Subtitle</label><input id="sw_subtitle">
-            <label class="f">Reflection</label><textarea id="sw_reflection"></textarea>
-            <label class="f">Application</label><textarea id="sw_application"></textarea>
-            <label class="f">Prayer</label><textarea id="sw_prayer"></textarea>
-            <label class="f">Question</label><textarea id="sw_question"></textarea>
           </div>
           <div class="bar">
             <button class="primary" id="devSave">Save draft</button>
@@ -442,7 +434,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let token = localStorage.getItem('boh-studio-token') || '';
 let me = JSON.parse(localStorage.getItem('boh-studio-me') || 'null');
 const isAdmin = () => me?.role === 'admin';
-let devEditingId = null, devRow = null, insEditingId = null, insRow = null, donPage = 1, donItems = [];
+let devEditingId = null, devRow = null, devPendingSw = null, insEditingId = null, insRow = null, donPage = 1, donItems = [];
 
 /* ====== api ====== */
 async function api(path, options) {
@@ -561,8 +553,8 @@ async function loadDevotions() {
   } catch (e) { if (e.message !== 'auth') $('devMsg').textContent = '⚠ ' + e.message; }
 }
 function devFormFrom(row) {
-  for (const lang of ['en', 'sw']) for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
-    $(`${lang}_${f}`).value = row?.[lang]?.[f] || '';
+  for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
+    $(`en_${f}`).value = row?.en?.[f] || '';
   $('devBook').value = String(row?.bookId || 19);
   $('devChapter').value = row?.chapter || 23;
   $('devVerseStart').value = row?.verseStart || 1;
@@ -572,14 +564,17 @@ function devFormFrom(row) {
   $('devTheme').value = '';
 }
 function devFormPayload() {
-  const en = {}, sw = {};
-  for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question']) { en[f] = $(`en_${f}`).value; sw[f] = $(`sw_${f}`).value; }
+  const en = {};
+  // Kiswahili is produced automatically by AI (Generate) or preserved from the
+  // stored row — it is never hand-edited in this form.
+  const sw = devPendingSw || devRow?.sw || {};
+  for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question']) en[f] = $(`en_${f}`).value;
   return { en, sw, bookId: Number($('devBook').value), chapter: Number($('devChapter').value),
     verseStart: Number($('devVerseStart').value), verseEnd: Number($('devVerseEnd').value),
     category: $('devCategory').value, minutes: Number($('devMinutes').value) };
 }
 function openDevEditor(row) {
-  devRow = row || null; devEditingId = row?.id || null;
+  devRow = row || null; devEditingId = row?.id || null; devPendingSw = null;
   $('devEditorTitle').textContent = row ? `Edit · ${row.en?.title || row.id.slice(0, 8)}` : 'New devotion';
   $('devState').textContent = row ? `status: ${row.status}` : '';
   $('devPublishAt').value = defaultPublishAt();
@@ -596,9 +591,10 @@ async function devGenerate() {
       bookId: Number($('devBook').value), chapter: Number($('devChapter').value),
       verseStart: Number($('devVerseStart').value), verseEnd: Number($('devVerseEnd').value),
       category: $('devCategory').value, theme: $('devTheme').value }) });
-    for (const lang of ['en', 'sw']) for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
-      $(`${lang}_${f}`).value = data.draft[lang][f];
-    $('devState').textContent = 'AI draft ready — review every line before saving.';
+    for (const f of ['title', 'subtitle', 'reflection', 'application', 'prayer', 'question'])
+      $(`en_${f}`).value = data.draft.en[f];
+    devPendingSw = data.draft.sw || null; // Kiswahili rides along, saved with the draft
+    $('devState').textContent = 'AI draft ready (English shown; Kiswahili auto-translated) — review every line before saving.';
   } catch (e) { if (e.message !== 'auth') $('devErr').textContent = '⚠ ' + e.message; }
   finally { btn.disabled = false; btn.textContent = '✦ Generate draft with AI'; }
 }
