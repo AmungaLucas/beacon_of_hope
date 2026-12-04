@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Journey v1: mood check-ins, journal reflections, completions, grace, bible cache.
--- All additive; existing tables are never altered.
+-- All additive, never altering existing tables.
 CREATE TABLE IF NOT EXISTS mood_entries (
   user_id VARCHAR(64) NOT NULL,
   local_date CHAR(10) NOT NULL,

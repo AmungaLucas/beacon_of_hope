@@ -42,17 +42,17 @@ const MOODS = ['grateful', 'peaceful', 'anxious', 'weary', 'discouraged', 'hopef
 // USFM book codes and display names for books 1-66 (api.bible uses USFM ids).
 const USFM = [
   'GEN', 'EXO', 'LEV', 'NUM', 'DEU', 'JOS', 'JDG', 'RUT', '1SA', '2SA', '1KI', '2KI', '1CH', '2CH',
-  'EZR', 'NEH', 'EST', 'JOB', 'PSA', 'PRO', 'ECC', 'ISA', 'JER', 'LAM', 'EZK', 'DAN', 'HOS', 'JOL',
-  'AMO', 'OBA', 'JON', 'MIC', 'NAM', 'HAB', 'ZEP', 'HAG', 'ZEC', 'MAL', 'MAT', 'MRK', 'LUK', 'JHN',
-  'ACT', 'ROM', '1CO', '2CO', 'GAL', 'EPH', 'PHP', 'COL', '1TH', '2TH', '1TI', '2TI', 'TIT', 'PHM',
-  'HEB', 'JAS', '1PE', '2PE', '1JN', '2JN', '3JN', 'JUD', 'REV',
+  'EZR', 'NEH', 'EST', 'JOB', 'PSA', 'PRO', 'ECC', 'SNG', 'ISA', 'JER', 'LAM', 'EZK', 'DAN', 'HOS',
+  'JOL', 'AMO', 'OBA', 'JON', 'MIC', 'NAM', 'HAB', 'ZEP', 'HAG', 'ZEC', 'MAL', 'MAT', 'MRK', 'LUK',
+  'JHN', 'ACT', 'ROM', '1CO', '2CO', 'GAL', 'EPH', 'PHP', 'COL', '1TH', '2TH', '1TI', '2TI', 'TIT',
+  'PHM', 'HEB', 'JAS', '1PE', '2PE', '1JN', '2JN', '3JN', 'JUD', 'REV',
 ];
 const BOOK_NAMES = [
   'Genesis', 'Exodus', 'Leviticus', 'Numbers', 'Deuteronomy', 'Joshua', 'Judges', 'Ruth', '1 Samuel',
   '2 Samuel', '1 Kings', '2 Kings', '1 Chronicles', '2 Chronicles', 'Ezra', 'Nehemiah', 'Esther', 'Job',
-  'Psalms', 'Proverbs', 'Ecclesiastes', 'Isaiah', 'Jeremiah', 'Lamentations', 'Ezekiel', 'Daniel',
-  'Hosea', 'Joel', 'Amos', 'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk', 'Zephaniah', 'Haggai',
-  'Zechariah', 'Malachi', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
+  'Psalms', 'Proverbs', 'Ecclesiastes', 'Song of Songs', 'Isaiah', 'Jeremiah', 'Lamentations', 'Ezekiel',
+  'Daniel', 'Hosea', 'Joel', 'Amos', 'Obadiah', 'Jonah', 'Micah', 'Nahum', 'Habakkuk', 'Zephaniah',
+  'Haggai', 'Zechariah', 'Malachi', 'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
   '2 Corinthians', 'Galatians', 'Ephesians', 'Philippians', 'Colossians', '1 Thessalonians',
   '2 Thessalonians', '1 Timothy', '2 Timothy', 'Titus', 'Philemon', 'Hebrews', 'James', '1 Peter',
   '2 Peter', '1 John', '2 John', '3 John', 'Jude', 'Revelation',
@@ -383,6 +383,20 @@ memberRouter.get(
   }),
 );
 
+// api.bible returns HTML content; strip it to plain reading text.
+function htmlToText(html) {
+  return String(html)
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // --- Bible passage proxy: licensed NIV via API.BIBLE, cached server-side ---
 const BIBLE_CACHE_DAYS = 60;
 
@@ -418,7 +432,7 @@ memberRouter.get(
 
     let data;
     try {
-      const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(config.bible.bibleId)}/passages/${encodeURIComponent(passageId)}?contentType=text`;
+      const url = `${config.bible.baseUrl}/v1/bibles/${encodeURIComponent(config.bible.bibleId)}/passages/${encodeURIComponent(passageId)}`;
       const response = await fetch(url, {
         headers: { 'api-key': config.bible.apiKey, accept: 'application/json' },
         signal: AbortSignal.timeout(12_000),
@@ -447,7 +461,7 @@ memberRouter.get(
     }
 
     const reference = `${BOOK_NAMES[bookId - 1]} ${chapter}:${verseStart}${verseStart === verseEnd ? '' : '-' + verseEnd}`;
-    const text = String(data.content).trim();
+    const text = htmlToText(data.content);
     const at = nowIso();
     const updated = await exec('UPDATE bible_cache SET translation = ?, content = ?, fetched_at = ? WHERE ref_key = ?', [
       translation,
