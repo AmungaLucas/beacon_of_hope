@@ -5612,6 +5612,7 @@ textarea {
                   </button>
                   <button class="btn small" id="waGroupsReload">Reload</button>
                   <button class="btn small" id="waAllGroups">Manage all groups</button>
+                  <button class="btn small" id="waFlush">Retry failed deliveries</button>
                 </div>
                 <div class="hint">
                   Active groups appear here and receive eligible publishes. Use
@@ -7875,6 +7876,32 @@ async function settingsResetPassword(id) {
   }
 }
 
+async function performWaFlush() {
+  try {
+    const r = await api("/studio/whatsapp/flush", {
+      method: "POST",
+      body: "{}",
+    });
+    $("waMsg").textContent = r.note || (r.tried
+      ? `Attempted ${r.tried}, sent ${r.sent}.`
+      : "No failed deliveries to retry.");
+    await loadWhatsapp();
+  } catch (e) {
+    if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
+  }
+}
+
+async function waFlush() {
+  if (
+    await confirmChange(
+      "Send queued broadcasts?",
+      "The WhatsApp service will attempt delivery to active groups.",
+      "Send queued messages",
+    )
+  )
+    await withBusy($("waFlush"), "Sending…", performWaFlush);
+}
+
 /* ====== events ====== */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 function loginFieldErrors(field) {
@@ -8014,6 +8041,7 @@ $("aiEntTable").addEventListener("click", (e) => {
 });
 $("waFlush").addEventListener("click", waFlush);
 $("waGroupsReload").addEventListener("click", loadWhatsappGroups);
+$("waFlush").addEventListener("click", waFlush);
 $("waAllGroups").addEventListener("click", () => {
   window.__waShowAll = !window.__waShowAll;
   window.__waPickOnly = false;
