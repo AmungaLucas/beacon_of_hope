@@ -113,3 +113,16 @@ connection should show `Connected · beacon-mobile-api-1`.
   reports `"aiEnabled": true`.
 
 Each change: edit `.env`, restart the Node app. No code change required.
+
+### WhatsApp scheduling rollout
+
+Pause the WhatsApp worker and any configured webhook sender before migrating.
+Run `npm run migrate`, deploy the API and Studio, then restart the updated
+worker. The old worker does not understand delivery times.
+
+Existing queue rows remain in the queue. Daily deliveries from the old morning
+scheduler had no pending queue rows. Review future publications and confirm
+their delivery plans in Studio to enqueue them under the new scheduler.
+
+A row can remain in Sending if the worker stops before recording the result.
+Check the destination group before manually reconciling such a row.

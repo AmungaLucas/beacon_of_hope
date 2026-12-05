@@ -6,6 +6,7 @@
 // joins into whatsapp_groups. This module owns the queue, the fan-out to
 // active groups, and the admin endpoints the dashboard uses. The webhook
 // gateway below remains as an optional fallback for hosted services.
+import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import path from 'node:path';
@@ -35,32 +36,53 @@ export function botState() {
   }
 }
 
-// Queue a broadcast for every active WhatsApp group. dedupeKey stops
-// re-publishing the same item from creating duplicates. Groups with a daily
-// time receive the devotion from the bot's morning scheduler instead of an
-// instant post (inspirations always post instantly — they are time-bound).
-export async function queueWhatsapp(kind, text, dedupeKey) {
-  let groups = [];
-  try {
-    groups = await query('SELECT jid, send_time FROM whatsapp_groups WHERE active = 1 ORDER BY name');
-  } catch {
-    groups = [];
-  }
-  const fallbackJid = String(config.whatsapp.groupJid || '');
-  const targets = groups.length
-    ? groups
-    : (/@/.test(fallbackJid) ? [{ jid: fallbackJid, send_time: null }] : []);
-  for (const group of targets) {
-    if (kind === 'devotional' && group.send_time) continue; // scheduled, not instant
-    const key = `${dedupeKey ?? kind}:${group.jid}`;
+export async function planWhatsapp(kind, record, publishAt, connection = { query }) {
+  const groups = await connection.query(
+    'SELECT jid, name, category, send_time FROM whatsapp_groups WHERE active = 1 ORDER BY name, jid',
+  );
+  const eastAfricaDate = new Date(Date.parse(publishAt) + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return groups
+    .filter((group) => kind !== 'devotional' || !group.category ||
+      group.category.toLowerCase() === record.category?.toLowerCase())
+    .map((group) => {
+      const slot = kind === 'devotional' && group.send_time
+        ? new Date(`${eastAfricaDate}T${group.send_time}:00+03:00`).toISOString()
+        : publishAt;
+      return { target: group.jid, name: group.name || group.jid, deliveryAt: slot > publishAt ? slot : publishAt };
+    });
+}
+
+export function whatsappPlanToken(plan) {
+  return createHash('sha256').update(JSON.stringify(plan)).digest('hex');
+}
+
+export async function queueWhatsapp(connection, kind, record, publishAt, plan) {
+  const text = kind === 'devotional' ? devotionalBroadcast(record) : inspirationBroadcast(record);
+  const deliveries = plan.map((row) => ({
+    ...row,
+    key: whatsappPlanToken([kind, record.id, publishAt, row.target, row.deliveryAt]),
+  }));
+  const keys = deliveries.map(({ key }) => key);
+  // Preserve the row and any priority override when the same plan is confirmed again.
+  const retained = keys.length ? ` AND dedupe_key NOT IN (${keys.map(() => '?').join(',')})` : '';
+  await connection.exec(
+    "DELETE FROM whatsapp_queue WHERE kind = ? AND content_id = ? AND status = 'queued'" + retained,
+    [kind, record.id, ...keys],
+  );
+  for (const { target, deliveryAt, key } of deliveries) {
+    const alreadyDispatched = await connection.query(
+      "SELECT id FROM whatsapp_queue WHERE target = ? AND ((kind = ? AND content_id = ? AND status IN ('sent', 'sending')) OR dedupe_key = ?) LIMIT 1",
+      [target, kind, record.id, `${record.id}:${publishAt}:${target}`],
+    );
+    if (alreadyDispatched.length) continue;
     try {
-      await exec(
-        `INSERT INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
-         VALUES (?, ?, ?, ?, 'queued', 0, NULL, ?, ?, NULL)`,
-        [uuid(), kind, group.jid, text, key, nowIso()],
+      await connection.exec(
+        `INSERT INTO whatsapp_queue
+          (id, kind, target, text, status, attempts, dedupe_key, created_at, delivery_at, content_id, content_title)
+          VALUES (?, ?, ?, ?, 'queued', 0, ?, ?, ?, ?, ?)`,
+        [uuid(), kind, target, text, key, nowIso(), deliveryAt, record.id, record.title_en ?? record.title],
       );
     } catch (error) {
-      // A duplicate dedupe key is fine; anything else must never block a publish.
       if (!String(error?.message || '').includes('UNIQUE') && error?.code !== 'ER_DUP_ENTRY') throw error;
     }
   }
@@ -89,21 +111,31 @@ export async function flushWhatsappQueue(limit = 5) {
   let tried = 0;
   try {
     const rows = await query(
-      `SELECT * FROM whatsapp_queue WHERE status = 'queued' AND attempts < ? ORDER BY created_at ASC LIMIT ?`,
-      [MAX_ATTEMPTS, limit],
+      `SELECT * FROM whatsapp_queue WHERE status = 'queued' AND attempts < ? AND (delivery_at IS NULL OR (delivery_at <= ? AND EXISTS (SELECT 1 FROM whatsapp_groups g WHERE g.jid = whatsapp_queue.target AND g.active = 1))) ORDER BY priority DESC, COALESCE(delivery_at, created_at), created_at LIMIT ?`,
+      [MAX_ATTEMPTS, nowIso(), limit],
     );
     for (const row of rows) {
+      const claim = await exec(
+        `UPDATE whatsapp_queue SET status = 'sending' WHERE id = ? AND status = 'queued'
+        AND (delivery_at IS NULL OR (delivery_at <= ? AND EXISTS (
+          SELECT 1 FROM whatsapp_groups g WHERE g.jid = whatsapp_queue.target AND g.active = 1
+        )))`,
+        [row.id, nowIso()],
+      );
+      if (!claim.changes) continue;
       tried += 1;
       try {
-        await deliver(row);
-        await exec(`UPDATE whatsapp_queue SET status = 'sent', sent_at = ?, error = NULL WHERE id = ?`, [nowIso(), row.id]);
-        sent += 1;
+        const [claimed] = await query('SELECT * FROM whatsapp_queue WHERE id = ?', [row.id]);
+        await deliver(claimed);
       } catch (error) {
-        await exec(`UPDATE whatsapp_queue SET attempts = attempts + 1, error = ? WHERE id = ?`, [
+        await exec(`UPDATE whatsapp_queue SET status = 'queued', attempts = attempts + 1, error = ? WHERE id = ?`, [
           String(error?.message || error).slice(0, 300),
           row.id,
         ]);
+        continue;
       }
+      await exec("UPDATE whatsapp_queue SET status = 'sent', sent_at = ?, error = NULL WHERE id = ?", [nowIso(), row.id]);
+      sent += 1;
     }
   } catch {
     // DB hiccup: retried on the next tick.
@@ -168,7 +200,11 @@ whatsappRouter.get(
   '/whatsapp',
   asyncHandler(async (_req, res) => {
     const rows = await query(
-      'SELECT id, kind, target, text, status, attempts, error, created_at, sent_at FROM whatsapp_queue ORDER BY created_at DESC LIMIT 30',
+      `SELECT q.*, g.name AS group_name, g.active AS group_active FROM whatsapp_queue q
+        LEFT JOIN whatsapp_groups g ON g.jid = q.target
+        ORDER BY CASE WHEN q.status IN ('queued', 'sending') THEN 0 ELSE 1 END,
+          CASE WHEN q.status = 'queued' THEN COALESCE(q.delivery_at, q.created_at) END,
+          q.created_at DESC LIMIT 100`,
     );
     const bot = botState();
     res.json({
@@ -306,52 +342,42 @@ whatsappRouter.put(
 whatsappRouter.post(
   '/whatsapp/flush',
   asyncHandler(async (_req, res) => {
-    // Baileys mode: the bot polls every ~20 seconds, so "flush" means jump the
-    // queue — pull every stuck row to the front and give failed rows a fresh
-    // set of attempts. Webhook mode: deliver directly from here.
-    if (whatsappConfigured()) return res.json(await flushWhatsappQueue(10));
     const bumped = await exec(
-      `UPDATE whatsapp_queue SET created_at = ?, attempts = 0, error = NULL
-        WHERE status = 'queued'`,
+      `UPDATE whatsapp_queue SET attempts = 0, error = NULL
+        WHERE status = 'queued' AND attempts > 0 AND (delivery_at IS NULL OR delivery_at <= ?)`,
       [nowIso()],
     );
     const note = bumped.affectedRows || bumped.changes || 0;
+    const delivered = whatsappConfigured() ? await flushWhatsappQueue(10) : { sent: 0 };
     res.json({
       ok: true,
-      sent: 0,
+      sent: delivered.sent,
       tried: note,
       note: note
-        ? `${note} broadcast${note === 1 ? '' : 's'} moved to the front of the queue — the bot delivers within ~20 seconds while linked.`
+        ? `${note} broadcast${note === 1 ? '' : 's'} reset for retry.`
         : 'Nothing stuck in the queue right now.',
     });
   }),
 );
 
-// "Send now" from the dashboard: one row jumps to the front of the bot's
-// queue (oldest-first) and failed rows get a fresh set of attempts. The bot
-// picks it up on its next poll, within ~20 seconds while linked.
+// Promote the existing delivery row so its original schedule cannot send again.
 whatsappRouter.post(
   '/whatsapp/queue/:id/dispatch',
   asyncHandler(async (req, res) => {
-    const rows = await query('SELECT id, status, attempts FROM whatsapp_queue WHERE id = ?', [
-      req.params.id,
-    ]);
+    const rows = await query('SELECT id, status FROM whatsapp_queue WHERE id = ?', [req.params.id]);
     if (!rows.length) throw new ApiError(404, 'That queued broadcast was not found.', 'NOT_FOUND');
-    if (rows[0].status === 'sent')
-      throw new ApiError(409, 'This broadcast already went out.', 'ALREADY_SENT');
-    if (rows[0].attempts >= MAX_ATTEMPTS && !req.body?.force)
-      throw new ApiError(
-        409,
-        'This broadcast failed too many times. Press Send now again to force one more try.',
-        'ATTEMPTS_EXHAUSTED',
-      );
-    await exec(
-      `UPDATE whatsapp_queue SET status = 'queued', attempts = 0, error = NULL, created_at = ? WHERE id = ?`,
+    if (rows[0].status !== 'queued')
+      throw new ApiError(409, 'Only a pending delivery can be dispatched.', 'NOT_QUEUED');
+    const changed = await exec(
+      `UPDATE whatsapp_queue SET attempts = 0, error = NULL, priority = 1,
+        delivery_at = CASE WHEN delivery_at IS NULL THEN NULL ELSE ? END
+        WHERE id = ? AND status = 'queued'`,
       [nowIso(), req.params.id],
     );
+    if (!changed.changes) throw new ApiError(409, 'Delivery is already in progress.', 'NOT_QUEUED');
     res.json({
       ok: true,
-      note: 'Moved to the front of the queue — the bot delivers within ~20 seconds while linked.',
+      note: 'Marked for priority dispatch when delivery is available.',
     });
   }),
 );
@@ -388,7 +414,7 @@ whatsappRouter.delete(
     if (!rows.length) throw new ApiError(404, 'That queued broadcast was not found.', 'NOT_FOUND');
     if (rows[0].status !== 'queued')
       throw new ApiError(409, 'Already-sent broadcasts stay for the record — only queued ones can be removed.', 'NOT_QUEUED');
-    await exec('DELETE FROM whatsapp_queue WHERE id = ?', [req.params.id]);
+    await exec("DELETE FROM whatsapp_queue WHERE id = ? AND status = 'queued'", [req.params.id]);
     res.json({ ok: true });
   }),
 );

@@ -5611,18 +5611,12 @@ textarea {
                     Sync from WhatsApp
                   </button>
                   <button class="btn small" id="waGroupsReload">Reload</button>
+                  <button class="btn small" id="waAllGroups">Manage all groups</button>
                 </div>
                 <div class="hint">
-                  How WhatsApp delivery works: when you <b>publish a devotional
-                  or inspiration</b> (in their pages), every <b>Active</b> group
-                  receives it. A group with a <b>Devotion time</b>
-                  (Africa/Nairobi) instead holds the day's devotion for that
-                  hour — a morning message the bot sends automatically once
-                  today's devotion is published. Everything lands in the
-                  <b>Queue</b> tab, where you can edit, remove or send now.
-                  With many groups: tick the ones you want to work with, press
-                  <b>Selected only</b>, and the rest hide until you sync or
-                  press <b>Show all</b>.
+                  Active groups appear here and receive eligible publishes. Use
+                  <b>Sync from WhatsApp</b> or <b>Manage all groups</b> to add or
+                  reactivate a group. Devotion times are in East Africa Time.
                 </div>
                 <div
                   class="bar"
@@ -5671,8 +5665,8 @@ textarea {
                   <table id="waTable">
                     <thead>
                       <tr>
-                        <th>When</th>
-                        <th>Kind</th>
+                        <th>Delivery (EAT)</th>
+                        <th>Content</th>
                         <th>Group</th>
                         <th>Status</th>
                         <th>Attempts</th>
@@ -5684,12 +5678,8 @@ textarea {
                   </table>
                 </div>
                 <div class="hint" style="margin-top: 8px">
-                  Rows appear here from <b>publishes</b> and the
-                  <b>scheduled morning devotions</b>. The bot delivers queued
-                  rows automatically (oldest first) while the phone is linked.
-                  <b>Send now</b> jumps a row to the front; <b>Edit</b> and
-                  <b>Delete</b> work until it is sent; sent rows stay for the
-                  record.
+                  Publishing adds one row per recipient. Dispatch now gives a
+                  pending delivery priority. Paused groups resume when activated.
                 </div>
               </section>
             </div>
@@ -5829,7 +5819,7 @@ textarea {
       <div class="modal-head">
         <h2 id="confirmTitle">Confirm this change</h2>
       </div>
-      <div class="modal-body"><p id="confirmDescription"></p></div>
+      <div class="modal-body"><p id="confirmDescription" style="white-space:pre-line; max-height:45vh; overflow:auto"></p></div>
       <div class="modal-foot">
         <button class="btn secondary" id="confirmCancel" data-initial-focus>
           Cancel</button
@@ -7435,7 +7425,8 @@ function updateWaGroupsView() {
   const only = Boolean(window.__waPickOnly);
   const picked = new Set(waPicked());
   const items = window.__waGroups || [];
-  const visible = only ? items.filter((g) => picked.has(g.id)) : items;
+  const visible = items.filter((g) => only ? picked.has(g.id) : window.__waShowAll || g.active);
+  $("waAllGroups").textContent = window.__waShowAll ? "Back to active groups" : "Manage all groups";
   $("waGroupsTable").querySelector("tbody").innerHTML =
     visible
       .map(
@@ -7452,7 +7443,7 @@ function updateWaGroupsView() {
       .join("") ||
     (only
       ? '<tr><td colspan="6" class="muted">None of the selected groups match — press <b>Show all</b>.</td></tr>'
-      : '<tr><td colspan="6" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>');
+      : '<tr><td colspan="6" class="muted">No active groups. Open <b>Manage all groups</b> to activate existing groups, or sync to discover them.</td></tr>');
   updateWaPickBar();
 }
 async function waBulkSaveTime(time) {
@@ -7603,7 +7594,9 @@ async function syncWhatsappGroups() {
       $("waGroupsMsg").textContent = r.note || "Sync queued.";
       // A sync is the moment to see the whole list again.
       window.__waPickOnly = false;
-      setTimeout(loadWhatsappGroups, 8000);
+      window.__waShowAll = true;
+      updateWaGroupsView();
+      setTimeout(loadWhatsappGroups, 22000);
     } catch (e) {
       if (e.message !== "auth") $("waGroupsMsg").textContent = "⚠ " + e.message;
     }
@@ -7668,9 +7661,9 @@ async function loadWhatsapp() {
     ]);
     window.__waQueue = data.items;
     renderWaStatus(data.bot || {});
-    $("waConfig").innerHTML = data.configured
-      ? "Baileys bot linked. Publishes are delivered automatically (the bot also retries queued rows every minute)."
-      : "Baileys bot not linked yet — publishes are <b>queued but not sent</b>. Scan the pairing QR once (WhatsApp → Linked devices); the bot then delivers everything. See the WhatsApp notes.";
+    $("waConfig").textContent = data.bot?.linked || data.configured
+      ? "Delivery is connected."
+      : "Delivery is offline. Pending deliveries will wait for a connection.";
     renderWhatsappQueue(data.items);
   } catch (e) {
     if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
@@ -7686,17 +7679,17 @@ function renderWhatsappQueue(items) {
             r.text || "",
           )}</textarea><div class="bar" style="margin-top:8px"><button class="mini primary" data-waedit-save="${r.id}">Save changes</button> <button class="mini" data-waedit-cancel="1">Cancel</button></div></td></tr>`;
         const actions = [];
-        if (r.status !== "sent")
+        if (r.status === "queued")
           actions.push(
-            `<button class="mini primary" data-wadispatch="${r.id}">${r.attempts > 0 ? "Retry now" : "Send now"}</button>`,
+            `<button class="mini primary" data-wadispatch="${r.id}">${r.attempts > 0 ? "Retry now" : "Dispatch now"}</button>`,
           );
         if (r.status === "queued")
           actions.push(
             `<button class="mini" data-waedit="${r.id}">Edit</button> <button class="mini danger" data-wadelete="${r.id}">Delete</button>`,
           );
         return (
-          `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.target || "—")}</td>` +
-          `<td><span class="chip ${r.status}">${r.status}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || "")}</td>` +
+          `<tr><td>${when(r.sent_at || r.delivery_at || r.created_at)}</td><td>${esc(r.content_title || r.kind)}<div class="reason">${esc(r.kind)}</div></td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.group_name || r.target || "—")}</td>` +
+          `<td><span class="chip ${r.status}">${r.status === "queued" && r.attempts >= 10 ? "Failed" : r.status === "queued" && r.delivery_at && !r.group_active ? "Paused" : r.status === "queued" && Date.parse(r.delivery_at) > Date.now() ? "Scheduled" : esc(r.status)}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || "")}</td>` +
           `<td style="white-space:nowrap">${actions.join(" ")}</td></tr>`
         );
       })
@@ -8021,6 +8014,11 @@ $("aiEntTable").addEventListener("click", (e) => {
 });
 $("waFlush").addEventListener("click", waFlush);
 $("waGroupsReload").addEventListener("click", loadWhatsappGroups);
+$("waAllGroups").addEventListener("click", () => {
+  window.__waShowAll = !window.__waShowAll;
+  window.__waPickOnly = false;
+  updateWaGroupsView();
+});
 $("waGroupsSync").addEventListener("click", syncWhatsappGroups);
 $("waGroupsTable").addEventListener("click", (e) => {
   if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave);
@@ -8919,6 +8917,19 @@ async function devSave() {
     }
   });
 }
+async function previewWhatsappPublish(path, publishAt, label) {
+  const plan = await api(path + "/whatsapp-plan?publishAt=" + encodeURIComponent(publishAt));
+  const recipients = plan.items.map((item) => item.name + " · " + when(item.deliveryAt));
+  const description = [
+    "Publication · " + when(publishAt) + " EAT",
+    "",
+    recipients.length ? "WhatsApp deliveries (EAT)" : "No eligible active WhatsApp groups.",
+    ...recipients,
+  ].join("\n");
+  return await confirmChange("Publish this " + label + "?", description, "Publish " + label)
+    ? plan.token
+    : null;
+}
 async function devAction(kind) {
   $("devErr").textContent = "";
   if (!devEditingId) {
@@ -8931,23 +8942,19 @@ async function devAction(kind) {
     return;
   }
   let publishAt;
+  let whatsappPlanToken;
   try {
-    if (kind === "publish") publishAt = isoEAT($("devPublishAt").value);
+    if (kind === "publish") {
+      publishAt = isoEAT($("devPublishAt").value);
+      whatsappPlanToken = await previewWhatsappPublish(
+        "/studio/devotionals/" + encodeURIComponent(devEditingId), publishAt, "devotional",
+      );
+    }
   } catch (e) {
     $("devErr").textContent = e.message;
     return;
   }
-  if (
-    kind === "publish" &&
-    !(await confirmChange(
-      "Publish this devotional?",
-      "Publication: " +
-        when(publishAt) +
-        ". This also queues its WhatsApp broadcast.",
-      "Publish devotional",
-    ))
-  )
-    return;
+  if (kind === "publish" && !whatsappPlanToken) return;
   if (
     kind === "unpublish" &&
     !(await confirmChange(
@@ -8973,7 +8980,7 @@ async function devAction(kind) {
             kind,
           {
             method: "POST",
-            body: JSON.stringify(publishAt ? { publishAt } : {}),
+            body: JSON.stringify(publishAt ? { publishAt, whatsappPlanToken } : {}),
           },
         );
         devRow = await api(
@@ -9106,35 +9113,27 @@ async function insAction(kind) {
     return;
   }
   let publishAt;
+  let whatsappPlanToken;
   try {
-    if (kind === "publish") publishAt = isoEAT($("insPublishAt").value);
+    if (kind === "publish") {
+      publishAt = isoEAT($("insPublishAt").value);
+      whatsappPlanToken = await previewWhatsappPublish(
+        "/studio/inspirations/" + encodeURIComponent(insEditingId), publishAt, "inspiration",
+      );
+    }
   } catch (e) {
     $("insErr").textContent = e.message;
     return;
   }
+  if (kind === "publish" && !whatsappPlanToken) return;
   if (
-    ["delete", "publish", "unpublish"].includes(kind) &&
+    ["delete", "unpublish"].includes(kind) &&
     !(await confirmChange(
-      kind === "delete"
-        ? "Delete this inspiration?"
-        : kind === "publish"
-          ? "Publish this inspiration?"
-          : "Return to draft?",
-      kind === "delete"
-        ? "This permanently removes the inspiration."
-        : kind === "publish"
-          ? "Publication: " +
-            when(publishAt) +
-            ". This also queues its WhatsApp broadcast."
-          : "This inspiration will leave the published feed.",
-      kind === "delete"
-        ? "Delete inspiration"
-        : kind === "publish"
-          ? "Publish inspiration"
-          : "Return to draft",
+      kind === "delete" ? "Delete this inspiration?" : "Return to draft?",
+      kind === "delete" ? "This permanently removes the inspiration." : "This inspiration will leave the published feed.",
+      kind === "delete" ? "Delete inspiration" : "Return to draft",
     ))
-  )
-    return;
+  ) return;
   await withBusy(
     $(
       {
@@ -9155,7 +9154,7 @@ async function insAction(kind) {
             method: kind === "delete" ? "DELETE" : "POST",
             ...(kind === "delete"
               ? {}
-              : { body: JSON.stringify(publishAt ? { publishAt } : {}) }),
+              : { body: JSON.stringify(publishAt ? { publishAt, whatsappPlanToken } : {}) }),
           },
         );
         if (kind === "delete") {
@@ -9705,7 +9704,7 @@ async function loadAudit() {
             "</td><td><code>" +
             esc(r.action) +
             '</code></td><td class="reason">' +
-            esc(r.target || "—") +
+            esc(r.group_name || r.target || "—") +
             '</td><td class="reason">' +
             esc(JSON.stringify(r.details || "")) +
             "</td></tr>",

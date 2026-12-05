@@ -54,7 +54,6 @@ const env = Object.fromEntries(
     .filter((l) => l.includes('=') && !l.startsWith('#'))
     .map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]),
 );
-const APP_URL = (env.APP_URL || '').replace(/\/+$/, '');
 const DAILY_CAP = Number(env.WHATSAPP_DAILY_CAP || 100);
 const NBO = 'Africa/Nairobi';
 const BACKOFF_BASE = 10000;     // first retry after 10s
@@ -75,9 +74,6 @@ const log = (...a) => console.log(new Date().toISOString(), '[bot]', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const jitter = (min, max) => min + Math.floor(Math.random() * (max - min));
 
-function nairobiNow() {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: NBO, hour12: false, hour: '2-digit', minute: '2-digit' }).format(new Date());
-}
 function nairobiDate() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: NBO, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
@@ -106,26 +102,6 @@ function wipeSession(reason) {
   }
 }
 
-// --- broadcast text (same Nobuk-style format as the API module) ---
-function devotionalBroadcast(row) {
-  return [
-    '🌅 *Beacon of Hope — Daily Devotion*',
-    '',
-    `*${row.title_en}*`,
-    row.subtitle_en ? `_${row.subtitle_en}_` : '',
-    '',
-    (row.reflection_en ?? '').split(/\r?\n/).slice(0, 3).join(' ').slice(0, 260),
-    '',
-    `*Application:* ${(row.application_en ?? '').slice(0, 160)}`,
-    '',
-    `*Prayer:* ${(row.prayer_en ?? '').slice(0, 140)}`,
-    '',
-    row.title_sw ? `— ${row.title_sw} —` : '',
-    APP_URL ? `📖 Read the full devotion: ${APP_URL}/?ref=whatsapp` : '📖 Read the full devotion in the Beacon of Hope app 🙏',
-  ].filter((l) => l !== '').join('\n');
-}
-
-// --- queue worker: instant publishes + dashboard reset requests ---
 async function pollQueue() {
   // Keep our single-instance lock alive (its mtime proves we are alive).
   try { fs.writeFileSync(LOCK_FILE, String(process.pid)); } catch {}
@@ -169,55 +145,40 @@ async function pollQueue() {
     return;
   }
   if (!connected || Date.now() < coolingUntil) return;
-  if (sentToday >= DAILY_CAP) { return; }
-  const [rows] = await db.execute(
-    "SELECT * FROM whatsapp_queue WHERE status = 'queued' AND attempts < 10 ORDER BY created_at ASC LIMIT 5",
-  ).catch(() => [[]]);
-  for (const row of rows) {
-    try {
-      await sock.sendMessage(row.target, { text: row.text });
-      await db.execute("UPDATE whatsapp_queue SET status='sent', sent_at=UTC_TIMESTAMP(3), error=NULL WHERE id=?", [row.id]);
-      sentToday += 1;
-      log('sent queued', row.kind, '→', row.target.slice(0, 22));
-    } catch (e) {
-      await db.execute('UPDATE whatsapp_queue SET attempts=attempts+1, error=? WHERE id=?', [String(e?.message || e).slice(0, 300), row.id]);
-      log('send failed:', e?.message);
-      coolingUntil = Date.now() + 60000;
-    }
-    await sleep(jitter(1800, 4500));
-  }
-}
-
-// --- morning scheduler: per-group time, category filter, per-day dedupe ---
-async function scheduledPosts() {
-  if (!connected) return;
-  const now = nairobiNow();
   const today = nairobiDate();
   if (sentDay !== today) { sentDay = today; sentToday = 0; }
-  const [groups] = await db.execute('SELECT id, jid, name, category, send_time FROM whatsapp_groups WHERE active = 1 AND send_time IS NOT NULL').catch(() => [[]]);
-  for (const g of groups) {
-    if (g.send_time > now) continue;
-    const [dupe] = await db.execute('SELECT id FROM whatsapp_queue WHERE dedupe_key = ?', [`daily:${g.jid}:${today}`]);
-    if (dupe.length) continue;
-    const [dev] = await db.execute(
-      `SELECT * FROM devotionals WHERE status='published' AND publish_at <= UTC_TIMESTAMP(3)
-        ${g.category ? "AND LOWER(category) = LOWER('" + g.category.replace(/'/g, '') + "')" : ''}
-        ORDER BY publish_at DESC LIMIT 1`,
+  if (sentToday >= DAILY_CAP) { return; }
+  const [rows] = await db.execute(
+    "SELECT * FROM whatsapp_queue WHERE status = 'queued' AND attempts < 10 AND (delivery_at IS NULL OR (delivery_at <= ? AND EXISTS (SELECT 1 FROM whatsapp_groups g WHERE g.jid = whatsapp_queue.target AND g.active = 1))) ORDER BY priority DESC, COALESCE(delivery_at, created_at), created_at LIMIT 5",
+    [new Date().toISOString()],
+  ).catch(() => [[]]);
+  for (const row of rows) {
+    if (sentToday >= DAILY_CAP || Date.now() < coolingUntil) break;
+    const [claim] = await db.execute(
+      `UPDATE whatsapp_queue SET status = 'sending' WHERE id = ? AND status = 'queued'
+        AND (delivery_at IS NULL OR (delivery_at <= ? AND EXISTS (
+          SELECT 1 FROM whatsapp_groups g WHERE g.jid = whatsapp_queue.target AND g.active = 1
+        )))`,
+      [row.id, new Date().toISOString()],
     );
-    if (!dev.length) continue;
+    if (!claim.affectedRows) continue;
     try {
-      await sock.sendMessage(g.jid, { text: devotionalBroadcast(dev[0]) });
-      await db.execute(
-        `INSERT IGNORE INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
-         VALUES (UUID(), 'devotional-daily', ?, ?, 'sent', 0, NULL, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-        [g.jid, devotionalBroadcast(dev[0]), `daily:${g.jid}:${today}`],
-      );
-      sentToday += 1;
-      log('daily post →', g.name || g.jid.slice(0, 22), `(${g.send_time}, cat: ${g.category || 'all'})`);
+      const [[claimed]] = await db.execute('SELECT target, text FROM whatsapp_queue WHERE id = ?', [row.id]);
+      await sock.sendMessage(claimed.target, { text: claimed.text });
     } catch (e) {
-      // Log only: the next minute tick retries naturally (no dedupe row yet).
-      log('daily post failed:', e?.message);
+      await db.execute("UPDATE whatsapp_queue SET status='queued', attempts=attempts+1, error=? WHERE id=?", [String(e?.message || e).slice(0, 300), row.id]);
+      log('send failed:', e?.message);
+      coolingUntil = Date.now() + 60000;
+      break;
     }
+    sentToday += 1;
+    try {
+      await db.execute("UPDATE whatsapp_queue SET status='sent', sent_at=UTC_TIMESTAMP(3), error=NULL WHERE id=?", [row.id]);
+    } catch (error) {
+      log('delivery accepted but queue status could not be saved:', row.id, error.message);
+      break;
+    }
+    log('sent queued', row.kind, '→', row.target.slice(0, 22));
     await sleep(jitter(1800, 4500));
   }
 }
@@ -317,8 +278,7 @@ async function startBot() {
   log('db pool ready:', env.DB_NAME);
   heartbeat();
   await startBot();
-  setInterval(() => { heartbeat(); void pollQueue(); }, 20000);
-  setInterval(() => void scheduledPosts(), 60000);
+  setInterval(() => { heartbeat(); void pollQueue().catch((error) => log('queue poll failed:', error.message)); }, 20000);
   // Self-healing watchdog: Baileys can sit in "AwaitingInitialSync, buffering
   // events" limbo after a connection-replaced storm (a TCP drop without a
   // close event never reaches our handler). If we are unlinked and NOTHING

@@ -22,6 +22,17 @@ export async function runMigrations(query, exec) {
   for (const statement of schemaStatements()) {
     await exec(statement);
   }
+  const columns = await query(dbDialect === 'mysql'
+    ? "SELECT COLUMN_NAME AS name FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'whatsapp_queue'"
+    : 'PRAGMA table_info(whatsapp_queue)');
+  const existing = new Set(columns.map(({ name }) => name));
+  for (const [name, type] of Object.entries({
+    delivery_at: 'VARCHAR(40)', content_id: 'VARCHAR(64)', content_title: 'VARCHAR(255)',
+    priority: 'INT NOT NULL DEFAULT 0',
+  })) {
+    if (!existing.has(name)) await exec(`ALTER TABLE whatsapp_queue ADD COLUMN ${name} ${type}`);
+  }
+
 }
 
 export async function listTables(query) {

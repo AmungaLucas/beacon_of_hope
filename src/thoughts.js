@@ -14,6 +14,7 @@ export const thoughtsRouter = Router();
 
 const MAX_BODY = 1000;
 const DAILY_LIMIT = 30;
+const EDIT_WINDOW_MS = 10 * 60 * 1000;
 const PAGE_SIZE = 50;
 const AUTOHIDE_REPORTS = 3;
 
@@ -234,6 +235,9 @@ thoughtsRouter.patch(
       throw new ApiError(404, 'That thought was not found on your account.', 'NOT_FOUND');
     if (row.status !== 'live')
       throw new ApiError(403, 'This thought is hidden by moderation.', 'THOUGHT_HIDDEN');
+    const createdAt = Date.parse(row.created_at);
+    if (!Number.isFinite(createdAt) || Date.now() - createdAt >= EDIT_WINDOW_MS)
+      throw new ApiError(403, 'You can edit a thought within 10 minutes of posting.', 'EDIT_WINDOW_CLOSED');
     const text = cleanText(req.body?.body, MAX_BODY);
     if (!text || text.length < 2)
       throw new ApiError(400, 'Write a thought before saving it.', 'BODY_REQUIRED');

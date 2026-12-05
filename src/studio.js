@@ -5,11 +5,11 @@
 // changes and entitlement adjustments are audited.
 import { Router } from 'express';
 import { randomBytes } from 'node:crypto';
-import { exec, query } from './db.js';
+import { exec, query, tx } from './db.js';
 import { config } from './config.js';
 import { requireRole } from './auth.js';
 import { generateDevotionalDraft } from './devotional-ai.js';
-import { devotionalBroadcast, inspirationBroadcast, queueWhatsapp } from './whatsapp.js';
+import { planWhatsapp, queueWhatsapp, whatsappPlanToken } from './whatsapp.js';
 import {
   ApiError,
   asyncHandler,
@@ -284,6 +284,20 @@ studioRouter.post(
   }),
 );
 
+studioRouter.get(
+  '/devotionals/:id/whatsapp-plan',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT * FROM devotionals WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'Content was not found.', 'NOT_FOUND');
+    if (!isIsoDateTime(req.query.publishAt))
+      throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
+    const publishAt = new Date(req.query.publishAt).toISOString();
+    const items = await planWhatsapp('devotional', rows[0], publishAt);
+    res.json({ items, token: whatsappPlanToken(items) });
+  }),
+);
+
 studioRouter.post(
   '/devotionals/:id/publish',
   requireRole('admin'),
@@ -294,13 +308,17 @@ studioRouter.post(
     if (!isIsoDateTime(req.body?.publishAt))
       throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
     const publishAt = new Date(req.body.publishAt).toISOString();
-    await exec(
-      'UPDATE devotionals SET status = ?, publish_at = ?, reviewed_by = ?, published_by = ?, updated_at = ? WHERE id = ?',
-      ['published', publishAt, req.user.id, req.user.id, nowIso(), record.id],
-    );
+    await tx(async (connection) => {
+      await connection.exec(
+        'UPDATE devotionals SET status = ?, publish_at = ?, reviewed_by = ?, published_by = ?, updated_at = ? WHERE id = ?',
+        ['published', publishAt, req.user.id, req.user.id, nowIso(), record.id],
+      );
+      const plan = await planWhatsapp('devotional', rows[0], publishAt, connection);
+      if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
+        throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
+      await queueWhatsapp(connection, 'devotional', rows[0], publishAt, plan);
+    });
     await audit(req.user.id, 'devotional.publish', record.id, { publishAt });
-    // Tell the WhatsApp group (queued; only sent when a gateway is configured).
-    await queueWhatsapp('devotional', devotionalBroadcast(record), `${record.id}:${publishAt}`);
     res.json({ ok: true, status: 'published', publishAt });
   }),
 );
@@ -334,10 +352,16 @@ studioRouter.post(
   asyncHandler(async (req, res) => {
     const rows = await query('SELECT * FROM devotionals WHERE id = ?', [req.params.id]);
     if (!rows.length) throw new ApiError(404, 'That reading was not found.', 'NOT_FOUND');
-    await exec(
-      'UPDATE devotionals SET status = ?, publish_at = NULL, updated_at = ? WHERE id = ?',
-      ['draft', nowIso(), req.params.id],
-    );
+    await tx(async (connection) => {
+      await connection.exec(
+        'UPDATE devotionals SET status = ?, publish_at = NULL, updated_at = ? WHERE id = ?',
+        ['draft', nowIso(), req.params.id],
+      );
+      await connection.exec(
+        "DELETE FROM whatsapp_queue WHERE kind = ? AND content_id = ? AND status = 'queued'",
+        ['devotional', req.params.id],
+      );
+    });
     await audit(req.user.id, 'devotional.unpublish', req.params.id);
     res.json({ ok: true, status: 'draft' });
   }),
@@ -439,6 +463,20 @@ studioRouter.post(
   }),
 );
 
+studioRouter.get(
+  '/inspirations/:id/whatsapp-plan',
+  requireRole('admin'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT * FROM inspirations WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'Content was not found.', 'NOT_FOUND');
+    if (!isIsoDateTime(req.query.publishAt))
+      throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
+    const publishAt = new Date(req.query.publishAt).toISOString();
+    const items = await planWhatsapp('inspiration', rows[0], publishAt);
+    res.json({ items, token: whatsappPlanToken(items) });
+  }),
+);
+
 studioRouter.post(
   '/inspirations/:id/publish',
   requireRole('admin'),
@@ -448,13 +486,17 @@ studioRouter.post(
     if (!isIsoDateTime(req.body?.publishAt))
       throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
     const publishAt = new Date(req.body.publishAt).toISOString();
-    await exec(
-      'UPDATE inspirations SET status = ?, publish_at = ?, updated_at = ? WHERE id = ?',
-      ['published', publishAt, nowIso(), req.params.id],
-    );
+    await tx(async (connection) => {
+      await connection.exec(
+        'UPDATE inspirations SET status = ?, publish_at = ?, updated_at = ? WHERE id = ?',
+        ['published', publishAt, nowIso(), req.params.id],
+      );
+      const plan = await planWhatsapp('inspiration', rows[0], publishAt, connection);
+      if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
+        throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
+      await queueWhatsapp(connection, 'inspiration', rows[0], publishAt, plan);
+    });
     await audit(req.user.id, 'inspiration.publish', req.params.id, { publishAt });
-    const fresh = await query('SELECT * FROM inspirations WHERE id = ?', [req.params.id]);
-    await queueWhatsapp('inspiration', inspirationBroadcast(fresh[0]), `${req.params.id}:${publishAt}`);
     res.json({ ok: true, status: 'published', publishAt });
   }),
 );
@@ -465,10 +507,16 @@ studioRouter.post(
   asyncHandler(async (req, res) => {
     const rows = await query('SELECT * FROM inspirations WHERE id = ?', [req.params.id]);
     if (!rows.length) throw new ApiError(404, 'That inspiration was not found.', 'NOT_FOUND');
-    await exec(
-      'UPDATE inspirations SET status = ?, publish_at = NULL, updated_at = ? WHERE id = ?',
-      ['draft', nowIso(), req.params.id],
-    );
+    await tx(async (connection) => {
+      await connection.exec(
+        'UPDATE inspirations SET status = ?, publish_at = NULL, updated_at = ? WHERE id = ?',
+        ['draft', nowIso(), req.params.id],
+      );
+      await connection.exec(
+        "DELETE FROM whatsapp_queue WHERE kind = ? AND content_id = ? AND status = 'queued'",
+        ['inspiration', req.params.id],
+      );
+    });
     await audit(req.user.id, 'inspiration.unpublish', req.params.id);
     res.json({ ok: true, status: 'draft' });
   }),
@@ -478,8 +526,14 @@ studioRouter.delete(
   '/inspirations/:id',
   requireRole('admin'),
   asyncHandler(async (req, res) => {
-    const result = await exec('DELETE FROM inspirations WHERE id = ?', [req.params.id]);
-    if (!result.changes) throw new ApiError(404, 'That inspiration was not found.', 'NOT_FOUND');
+    await tx(async (connection) => {
+      const result = await connection.exec('DELETE FROM inspirations WHERE id = ?', [req.params.id]);
+      if (!result.changes) throw new ApiError(404, 'That inspiration was not found.', 'NOT_FOUND');
+      await connection.exec(
+        "DELETE FROM whatsapp_queue WHERE kind = ? AND content_id = ? AND status = 'queued'",
+        ['inspiration', req.params.id],
+      );
+    });
     await audit(req.user.id, 'inspiration.delete', req.params.id);
     res.status(204).end();
   }),

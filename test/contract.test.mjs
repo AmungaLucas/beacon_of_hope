@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
 import { createHmac, randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
@@ -374,6 +375,31 @@ test('verse thoughts: members publish, guests read, badges count contributors', 
   });
 });
 
+test('verse thoughts: expired edits are rejected while deletion remains available', async () => {
+  const posted = await api('/bible/thoughts', {
+    method: 'POST',
+    token: readerToken,
+    body: { bookId: 1, chapter: 1, verse: 5, body: 'A thought with an edit deadline.' },
+    expect: 201,
+  });
+  const id = posted.json.id;
+  const db = new DatabaseSync(path.join(root, 'data/test-contract.sqlite'));
+  try {
+    db.prepare('UPDATE verse_thoughts SET created_at = ? WHERE id = ?')
+      .run(new Date(Date.now() - 10 * 60 * 1000).toISOString(), id);
+  } finally {
+    db.close();
+  }
+  const rejected = await api(`/bible/thoughts/${id}`, {
+    method: 'PATCH',
+    token: readerToken,
+    body: { body: 'An edit after the deadline.' },
+    expect: 403,
+  });
+  assert.equal(rejected.json.code, 'EDIT_WINDOW_CLOSED');
+  await api(`/bible/thoughts/${id}`, { method: 'DELETE', token: readerToken });
+});
+
 test('verse thoughts: reports auto-hide at three and moderation restores', async () => {
   const created = await api('/bible/thoughts', {
     method: 'POST',
@@ -552,6 +578,58 @@ test('published due content is public; drafts and future schedules are not', asy
   assert.equal(hidden.json.code, 'NOT_FOUND');
   const feedAfter = await api('/devotionals');
   assert.equal(feedAfter.json.length, 1);
+});
+
+test('WhatsApp publication previews eligible groups, queues scheduled rows, and dispatches in place', async () => {
+  const db = new DatabaseSync(path.join(root, 'data/test-contract.sqlite'));
+  const groups = [
+    ['wa-instant', '101@g.us', 'Instant', '', null, 1],
+    ['wa-daily', '102@g.us', 'Morning', 'hope', '06:30', 1],
+    ['wa-paused', '103@g.us', 'Paused', '', null, 0],
+    ['wa-other', '104@g.us', 'Other category', 'peace', '05:00', 1],
+  ];
+  const now = new Date().toISOString();
+  const insert = db.prepare('INSERT INTO whatsapp_groups (id, jid, name, category, send_time, active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  try {
+    for (const group of groups) insert.run(...group, now, now);
+    const created = await api('/studio/devotionals', {
+      method: 'POST', token: adminToken, expect: 201,
+      body: { category: 'hope', en: { title: 'Scheduled hope' } },
+    });
+    const path = `/studio/devotionals/${created.json.id}`;
+    const publishAt = '2099-01-02T21:15:00.000Z';
+    const preview = await api(`${path}/whatsapp-plan?publishAt=${encodeURIComponent(publishAt)}`, { token: adminToken });
+    assert.deepEqual(preview.json.items.map(({ target, deliveryAt }) => [target, deliveryAt]), [
+      ['101@g.us', publishAt],
+      ['102@g.us', '2099-01-03T03:30:00.000Z'],
+    ]);
+    const publish = { method: 'POST', token: adminToken, body: { publishAt, whatsappPlanToken: preview.json.token } };
+    db.prepare("UPDATE whatsapp_groups SET active = 0 WHERE id = 'wa-daily'").run();
+    const stale = await api(`${path}/publish`, { ...publish, expect: 409 });
+    assert.equal(stale.json.code, 'WHATSAPP_PLAN_CHANGED');
+    db.prepare("UPDATE whatsapp_groups SET active = 1 WHERE id = 'wa-daily'").run();
+    await api(`${path}/publish`, publish);
+    await api(`${path}/publish`, publish);
+    const queue = await api('/studio/whatsapp', { token: adminToken });
+    const deliveries = queue.json.items.filter((row) => row.content_id === created.json.id);
+    assert.equal(deliveries.length, 2);
+    const morning = deliveries.find((row) => row.target === '102@g.us');
+    assert.equal(morning.content_title, 'Scheduled hope');
+    assert.equal(morning.delivery_at, '2099-01-03T03:30:00.000Z');
+    await api(`/studio/whatsapp/queue/${morning.id}/dispatch`, { method: 'POST', token: adminToken });
+    const dispatched = db.prepare('SELECT * FROM whatsapp_queue WHERE id = ?').get(morning.id);
+    assert.equal(dispatched.priority, 1);
+    assert.equal(dispatched.created_at, morning.created_at);
+    assert.ok(Date.parse(dispatched.delivery_at) <= Date.now());
+    await api(`${path}/publish`, publish);
+    assert.equal(db.prepare('SELECT priority FROM whatsapp_queue WHERE id = ?').get(morning.id).priority, 1);
+
+    await api(`${path}/unpublish`, { method: 'POST', token: adminToken });
+    assert.equal(db.prepare('SELECT COUNT(*) AS count FROM whatsapp_queue WHERE content_id = ?').get(created.json.id).count, 0);
+  } finally {
+    db.exec("DELETE FROM whatsapp_groups WHERE id LIKE 'wa-%'");
+    db.close();
+  }
 });
 
 test('archive search, ordering and pagination work', async () => {
