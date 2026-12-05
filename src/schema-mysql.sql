@@ -222,13 +222,26 @@ CREATE TABLE IF NOT EXISTS verse_thoughts (
   verse INT NOT NULL,
   body TEXT NOT NULL,
   status VARCHAR(12) NOT NULL DEFAULT 'live',
+  parent_id VARCHAR(64) NULL,
   client_uuid VARCHAR(64) NULL,
   report_count INT NOT NULL DEFAULT 0,
   created_at VARCHAR(40) NOT NULL,
   updated_at VARCHAR(40) NOT NULL,
   KEY idx_verse_thoughts_ref (book_id, chapter, verse),
   KEY idx_verse_thoughts_user (user_id, created_at),
+  KEY idx_verse_thoughts_parent (parent_id),
   UNIQUE KEY idx_verse_thoughts_client (user_id, client_uuid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Upgrades for installs created before replies and likes existed.
+ALTER TABLE verse_thoughts ADD COLUMN IF NOT EXISTS parent_id VARCHAR(64) NULL;
+ALTER TABLE verse_thoughts ADD INDEX IF NOT EXISTS idx_verse_thoughts_parent (parent_id);
+
+CREATE TABLE IF NOT EXISTS verse_thought_likes (
+  thought_id VARCHAR(64) NOT NULL,
+  user_id VARCHAR(64) NOT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (thought_id, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS verse_thought_reports (

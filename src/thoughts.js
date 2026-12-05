@@ -26,7 +26,7 @@ function refFromRequest(req) {
   return { bookId, chapter, verse };
 }
 
-function thoughtToApi(row, userId) {
+function thoughtToApi(row, userId, likes = 0, liked = false) {
   return {
     id: row.id,
     name: row.name ?? 'Member',
@@ -35,6 +35,8 @@ function thoughtToApi(row, userId) {
     updatedAt: row.updated_at,
     edited: row.updated_at !== row.created_at,
     mine: Boolean(userId && row.user_id === userId),
+    likes,
+    liked,
   };
 }
 
@@ -91,21 +93,57 @@ thoughtsRouter.get(
   asyncHandler(async (req, res) => {
     const ref = refFromRequest(req);
     const offset = clampInt(req.query.offset, 0, 10000, 0);
+    // Facebook shape: one level of thoughts, replies flattened under their
+    // top parent (a reply to a reply attaches to the same parent).
     const rows = await query(
-      `SELECT t.*, u.name AS name FROM verse_thoughts t
+      `SELECT t.*, u.name AS name,
+        (SELECT COUNT(*) FROM verse_thought_likes l WHERE l.thought_id = t.id) AS likes,
+        (SELECT COUNT(*) FROM verse_thoughts r WHERE r.parent_id = t.id AND r.status = 'live') AS reply_count
+        FROM verse_thoughts t
         LEFT JOIN users u ON u.id = t.user_id
-        WHERE t.status = 'live' AND t.book_id = ? AND t.chapter = ? AND t.verse = ?
+        WHERE t.status = 'live' AND t.book_id = ? AND t.chapter = ? AND t.verse = ? AND t.parent_id IS NULL
         ORDER BY t.created_at DESC, t.id DESC LIMIT ${PAGE_SIZE} OFFSET ${offset}`,
       [ref.bookId, ref.chapter, ref.verse],
+    );
+    const replyRows = rows.length
+      ? await query(
+          `SELECT t.*, u.name AS name,
+          (SELECT COUNT(*) FROM verse_thought_likes l WHERE l.thought_id = t.id) AS likes
+          FROM verse_thoughts t
+          LEFT JOIN users u ON u.id = t.user_id
+          WHERE t.status = 'live' AND t.parent_id IN (${rows.map(() => '?').join(',')})
+          ORDER BY t.created_at ASC, t.id ASC`,
+          rows.map((row) => row.id),
+        )
+      : [];
+    const likedByMe = new Set(
+      req.user
+        ? (
+            await query(
+              `SELECT thought_id FROM verse_thought_likes WHERE user_id = ? AND thought_id IN (${[...rows, ...replyRows].map(() => '?').join(',') || "''"})`,
+              [...rows, ...replyRows].map((row) => row.id),
+            )
+          ).map((row) => row.thought_id)
+        : [],
     );
     const totals = await query(
       "SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS contributors FROM verse_thoughts WHERE status = 'live' AND book_id = ? AND chapter = ? AND verse = ?",
       [ref.bookId, ref.chapter, ref.verse],
     );
+    const repliesByParent = new Map();
+    for (const row of replyRows) {
+      const list = repliesByParent.get(row.parent_id) ?? [];
+      list.push(thoughtToApi(row, req.user?.id, Number(row.likes ?? 0), likedByMe.has(row.id)));
+      repliesByParent.set(row.parent_id, list);
+    }
     res.json({
       total: totals[0]?.total ?? 0,
       contributors: totals[0]?.contributors ?? 0,
-      items: rows.map((row) => thoughtToApi(row, req.user?.id)),
+      items: rows.map((row) => ({
+        ...thoughtToApi(row, req.user?.id, Number(row.likes ?? 0), likedByMe.has(row.id)),
+        replyCount: Number(row.reply_count ?? 0),
+        replies: repliesByParent.get(row.id) ?? [],
+      })),
     });
   }),
 );
@@ -122,7 +160,21 @@ function validatedThoughtInput(body) {
   const clientUuid = cleanText(body?.clientUuid, 64);
   if (clientUuid && !/^[A-Za-z0-9_-]{8,64}$/.test(clientUuid))
     throw new ApiError(400, 'The offline draft id is malformed.', 'CLIENT_UUID_INVALID');
-  return { bookId, chapter, verse, text, clientUuid: clientUuid || null };
+  return { bookId, chapter, verse, text, clientUuid: clientUuid || null, parentId: null };
+}
+
+/** Replies attach to the top-level thought they respond to; a reply to a
+ *  reply flattens onto the same parent, Facebook style. */
+async function resolveParent(parentThoughtId, ref) {
+  const wanted = cleanText(parentThoughtId, 64);
+  if (!wanted) return null;
+  const rows = await query('SELECT * FROM verse_thoughts WHERE id = ? LIMIT 1', [wanted]);
+  const parent = rows[0];
+  if (!parent || parent.status !== 'live')
+    throw new ApiError(404, 'That thought can no longer be replied to.', 'PARENT_NOT_FOUND');
+  if (parent.book_id !== ref.bookId || parent.chapter !== ref.chapter || parent.verse !== ref.verse)
+    throw new ApiError(400, 'Replies belong on the same verse as the thought they answer.', 'PARENT_REF_MISMATCH');
+  return parent.parent_id ?? parent.id;
 }
 
 async function dailyCount(userId) {
@@ -138,9 +190,9 @@ async function insertThought(userId, input) {
   const id = randomUUID();
   const at = nowIso();
   await exec(
-    `INSERT INTO verse_thoughts (id, user_id, book_id, chapter, verse, body, status, client_uuid, report_count, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'live', ?, 0, ?, ?)`,
-    [id, userId, input.bookId, input.chapter, input.verse, input.text, input.clientUuid, at, at],
+    `INSERT INTO verse_thoughts (id, user_id, book_id, chapter, verse, body, status, parent_id, client_uuid, report_count, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 'live', ?, ?, 0, ?, ?)`,
+    [id, userId, input.bookId, input.chapter, input.verse, input.text, input.parentId ?? null, input.clientUuid, at, at],
   );
   return { id, createdAt: at, updatedAt: at };
 }
@@ -165,8 +217,11 @@ thoughtsRouter.post(
         return res.json({ ...thoughtToApi(existing[0], req.user.id), duplicate: true });
       }
     }
+    input.parentId = await resolveParent(req.body?.parentThoughtId, input);
     const created = await insertThought(req.user.id, input);
-    res.status(201).json(thoughtToApi({ ...created, ...input, user_id: req.user.id, name: req.user.name, status: 'live', report_count: 0 }, req.user.id));
+    res
+      .status(201)
+      .json(thoughtToApi({ ...created, ...input, user_id: req.user.id, name: req.user.name, status: 'live', report_count: 0 }, req.user.id));
   }),
 );
 
@@ -195,9 +250,39 @@ thoughtsRouter.delete(
     const row = await findThought(req.params.id);
     if (!row || row.user_id !== req.user.id)
       throw new ApiError(404, 'That thought was not found on your account.', 'NOT_FOUND');
+    await exec('DELETE FROM verse_thoughts WHERE parent_id = ?', [row.id]); // replies go with their parent
     await exec('DELETE FROM verse_thoughts WHERE id = ?', [row.id]);
     await exec('DELETE FROM verse_thought_reports WHERE thought_id = ?', [row.id]);
     res.json({ ok: true });
+  }),
+);
+
+// Like toggle: one like per member per thought; idempotent both ways.
+thoughtsRouter.post(
+  '/bible/thoughts/:id/like',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const row = await findThought(req.params.id);
+    if (!row || row.status !== 'live')
+      throw new ApiError(404, 'That thought was not found.', 'NOT_FOUND');
+    const existing = await query(
+      'SELECT 1 AS one FROM verse_thought_likes WHERE thought_id = ? AND user_id = ? LIMIT 1',
+      [row.id, req.user.id],
+    );
+    let liked;
+    if (existing.length) {
+      await exec('DELETE FROM verse_thought_likes WHERE thought_id = ? AND user_id = ?', [row.id, req.user.id]);
+      liked = false;
+    } else {
+      await exec('INSERT INTO verse_thought_likes (thought_id, user_id, created_at) VALUES (?, ?, ?)', [
+        row.id,
+        req.user.id,
+        nowIso(),
+      ]);
+      liked = true;
+    }
+    const totals = await query('SELECT COUNT(*) AS likes FROM verse_thought_likes WHERE thought_id = ?', [row.id]);
+    res.json({ ok: true, liked, likes: totals[0]?.likes ?? 0 });
   }),
 );
 
@@ -262,6 +347,7 @@ thoughtsRouter.post(
           results.push({ clientUuid: input.clientUuid, status: 'limit' });
           continue;
         }
+        input.parentId = await resolveParent(item.parentThoughtId, input);
         const created = await insertThought(req.user.id, input);
         results.push({ clientUuid: input.clientUuid, status: 'created', id: created.id });
       } catch (error) {
