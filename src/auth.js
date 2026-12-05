@@ -220,3 +220,38 @@ authRouter.get(
     res.json(userToApi(req.user));
   }),
 );
+
+// Account deletion: the Play Store requires a self-service path for any app
+// that offers account creation. The member's words, moods, streaks, journal,
+// notes and AI usage are erased with the account; donation rows stay (finance
+// keeps the payment trail) but lose their link to this person. Sessions die
+// with the account, so every signed-in device is signed out at once.
+authRouter.delete(
+  '/auth/me',
+  requireAuth,
+  asyncHandler(async (req, res) => {
+    const userId = req.user.id;
+    await tx(async (api) => {
+      await api.exec('DELETE FROM verse_thought_likes WHERE user_id = ?', [userId]);
+      await api.exec(
+        'DELETE FROM verse_thought_likes WHERE thought_id IN (SELECT id FROM verse_thoughts WHERE user_id = ?)',
+        [userId],
+      );
+      await api.exec('DELETE FROM verse_thought_reports WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM verse_thoughts WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM mood_entries WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM journal_entries WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM journey_completions WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM grace_uses WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM notes WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM ai_free_uses WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM ai_usage WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM ai_entitlements WHERE user_id = ?', [userId]);
+      await api.exec('UPDATE donations SET user_id = NULL WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM sessions WHERE user_id = ?', [userId]);
+      await api.exec('DELETE FROM users WHERE id = ?', [userId]);
+    });
+    clearSessionCookie(res);
+    res.json({ status: 'deleted' });
+  }),
+);

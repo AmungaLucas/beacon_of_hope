@@ -27,7 +27,10 @@ Create `.env` in the application root (never commit it):
 APP_URL=https://beacon.jobready.co.ke
 BUILD_ID=beacon-mobile-api-1
 NODE_ENV=production
-CORS_ORIGINS=*
+# The dashboard is served from this same origin (so it needs no CORS at all)
+# and the mobile apps ignore CORS entirely. Never ship '*' to production:
+# it lets any website read authenticated responses if it ever gets a token.
+CORS_ORIGINS=https://beacon.jobready.co.ke
 
 DB_DIALECT=mysql
 DB_HOST=localhost
