@@ -126,3 +126,26 @@ their delivery plans in Studio to enqueue them under the new scheduler.
 
 A row can remain in Sending if the worker stops before recording the result.
 Check the destination group before manually reconciling such a row.
+
+### Restarting the API process (this server needs the panel button)
+
+`touch tmp/restart.txt` is NOT reliable here: the Passenger instance registry
+under /tmp is periodically wiped by the OS tmp cleaner, after which
+`passenger-config list-instances` reports "no instances running" while the
+old process keeps serving stale code for days. A deploy that only touches
+restart.txt therefore silently does nothing until the process dies some other
+way. After every code deploy:
+
+1. Restart from the panel: cPanel → Setup Node.js App → **Restart**. As root
+   this kills the orphaned process and spawns a fresh one with current code.
+2. Verify the restart really took effect with a route-liveness probe — a
+   route that only exists in recent code:
+
+   ```bash
+   curl -s -X POST https://beacon.jobready.co.ke/api/v1/bible/thoughts/probe/like
+   ```
+
+   HTTP 401 (`AUTH_REQUIRED`) = current code is live. HTTP 404 = the process
+   is still stale (the like route shipped with fc32d5e; anything older 404s).
+   The same probe works for `/api/v1/studio/whatsapp/flush` (added with the
+   WhatsApp scheduling rollout).
