@@ -306,7 +306,53 @@ whatsappRouter.put(
 whatsappRouter.post(
   '/whatsapp/flush',
   asyncHandler(async (_req, res) => {
-    res.json(await flushWhatsappQueue(10));
+    // Baileys mode: the bot polls every ~20 seconds, so "flush" means jump the
+    // queue — pull every stuck row to the front and give failed rows a fresh
+    // set of attempts. Webhook mode: deliver directly from here.
+    if (whatsappConfigured()) return res.json(await flushWhatsappQueue(10));
+    const bumped = await exec(
+      `UPDATE whatsapp_queue SET created_at = ?, attempts = 0, error = NULL
+        WHERE status = 'queued'`,
+      [nowIso()],
+    );
+    const note = bumped.affectedRows || bumped.changes || 0;
+    res.json({
+      ok: true,
+      sent: 0,
+      tried: note,
+      note: note
+        ? `${note} broadcast${note === 1 ? '' : 's'} moved to the front of the queue — the bot delivers within ~20 seconds while linked.`
+        : 'Nothing stuck in the queue right now.',
+    });
+  }),
+);
+
+// "Send now" from the dashboard: one row jumps to the front of the bot's
+// queue (oldest-first) and failed rows get a fresh set of attempts. The bot
+// picks it up on its next poll, within ~20 seconds while linked.
+whatsappRouter.post(
+  '/whatsapp/queue/:id/dispatch',
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT id, status, attempts FROM whatsapp_queue WHERE id = ?', [
+      req.params.id,
+    ]);
+    if (!rows.length) throw new ApiError(404, 'That queued broadcast was not found.', 'NOT_FOUND');
+    if (rows[0].status === 'sent')
+      throw new ApiError(409, 'This broadcast already went out.', 'ALREADY_SENT');
+    if (rows[0].attempts >= MAX_ATTEMPTS && !req.body?.force)
+      throw new ApiError(
+        409,
+        'This broadcast failed too many times. Press Send now again to force one more try.',
+        'ATTEMPTS_EXHAUSTED',
+      );
+    await exec(
+      `UPDATE whatsapp_queue SET status = 'queued', attempts = 0, error = NULL, created_at = ? WHERE id = ?`,
+      [nowIso(), req.params.id],
+    );
+    res.json({
+      ok: true,
+      note: 'Moved to the front of the queue — the bot delivers within ~20 seconds while linked.',
+    });
   }),
 );
 
@@ -344,37 +390,5 @@ whatsappRouter.delete(
       throw new ApiError(409, 'Already-sent broadcasts stay for the record — only queued ones can be removed.', 'NOT_QUEUED');
     await exec('DELETE FROM whatsapp_queue WHERE id = ?', [req.params.id]);
     res.json({ ok: true });
-  }),
-);
-
-// Manual broadcast composed in the dashboard: one queue row per selected
-// group. The bot delivers them with the same pacing as publishes.
-whatsappRouter.post(
-  '/whatsapp/send',
-  asyncHandler(async (req, res) => {
-    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
-    if (!text || text.length > 3500)
-      throw new ApiError(400, 'Write the message first (up to 3500 characters).', 'TEXT_INVALID');
-    const targets = Array.isArray(req.body?.targets)
-      ? [...new Set(req.body.targets.map((t) => String(t || '').trim()).filter(Boolean))]
-      : [];
-    if (!targets.length || targets.length > 50)
-      throw new ApiError(400, 'Tick at least one group (up to 50 at once).', 'TARGETS_INVALID');
-    const known = new Set((await query('SELECT jid FROM whatsapp_groups')).map((g) => g.jid));
-    for (const jid of targets)
-      if (!TARGET_RE.test(jid) || !known.has(jid))
-        throw new ApiError(400, 'One of the selected groups is not on the list — refresh and try again.', 'TARGET_INVALID');
-    for (const jid of targets) {
-      await exec(
-        `INSERT INTO whatsapp_queue (id, kind, target, text, status, attempts, error, dedupe_key, created_at, sent_at)
-         VALUES (?, 'custom', ?, ?, 'queued', 0, NULL, NULL, ?, NULL)`,
-        [uuid(), jid, text, nowIso()],
-      );
-    }
-    res.json({
-      ok: true,
-      queued: targets.length,
-      note: `Queued for ${targets.length} group${targets.length === 1 ? '' : 's'} — the bot delivers within ~20 seconds when linked.`,
-    });
   }),
 );

@@ -5605,64 +5605,51 @@ textarea {
             <div id="waPaneGroups">
               <section class="panel">
                 <div class="bar">
-                  <h2 style="margin: 0; flex: 1">Send a message now</h2>
-                  <button class="btn small" id="waComposeAll" type="button">
-                    Tick active groups
-                  </button>
-                  <button class="btn small" id="waComposeClear" type="button">
-                    Clear
-                  </button>
-                </div>
-                <div class="hint">
-                  Tick the groups that should receive this message (the
-                  <b>Send</b> column in the table below), write it, and press
-                  <b>Send to selected</b>. The bot delivers with the same
-                  pacing as publishes.
-                </div>
-                <textarea
-                  id="waComposeText"
-                  rows="5"
-                  maxlength="3500"
-                  placeholder="Type the message to send to the selected groups…"
-                  style="margin-top: 10px"
-                ></textarea>
-                <div class="bar" style="margin-top: 10px">
-                  <button class="btn primary" id="waComposeSend" type="button">
-                    Send to selected
-                  </button>
-                  <span class="hint" id="waComposeCount"
-                    >No groups ticked yet.</span
-                  >
-                </div>
-                <div class="ok" id="waComposeMsg"></div>
-              </section>
-              <section class="panel">
-                <div class="bar">
-                  <h2 style="margin:0; flex:1">Groups</h2>
+                  <h2 style="margin:0; flex:1">Groups &amp; scheduling</h2>
+                  <span class="hint" id="waSummary" style="margin-right:8px"></span>
                   <button class="btn small" id="waGroupsSync">
                     Sync from WhatsApp
                   </button>
                   <button class="btn small" id="waGroupsReload">Reload</button>
                 </div>
                 <div class="hint">
-                  The bot mirrors exactly the groups your linked number is in —
-                  <b>Sync from WhatsApp</b> refreshes the list now (left groups
-                  are removed automatically on every reconnect too).
-                  <b>Active</b> groups receive publishes. A daily time
-                  (Africa/Nairobi) turns the group into a scheduled morning
-                  devotion instead of an instant post. Category filters which
-                  devotional fits that group (empty = all). <b>Test</b> sends a
-                  one-off check message to that group. The <b>Send</b> checkbox
-                  selects who receives a message written above.
+                  How WhatsApp delivery works: when you <b>publish a devotional
+                  or inspiration</b> (in their pages), every <b>Active</b> group
+                  receives it. A group with a <b>Devotion time</b>
+                  (Africa/Nairobi) instead holds the day's devotion for that
+                  hour — a morning message the bot sends automatically once
+                  today's devotion is published. Everything lands in the
+                  <b>Queue</b> tab, where you can edit, remove or send now.
+                  With many groups: tick the ones you want to work with, press
+                  <b>Selected only</b>, and the rest hide until you sync or
+                  press <b>Show all</b>.
+                </div>
+                <div
+                  class="bar"
+                  id="waPickBar"
+                  style="display:none; flex-wrap:wrap; gap:8px; margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:8px 10px"
+                >
+                  <strong id="waPickCount" style="font-size:14px"></strong>
+                  <button class="mini primary" id="waToggleFilter" type="button">
+                    Selected only
+                  </button>
+                  <button class="mini" id="waBulkTime" type="button">
+                    Set devotion time
+                  </button>
+                  <button class="mini" id="waBulkOn" type="button">Activate</button>
+                  <button class="mini" id="waBulkOff" type="button">Pause</button>
+                  <button class="mini danger" id="waPickClear" type="button">
+                    Clear selection
+                  </button>
                 </div>
                 <div class="scroll" style="margin-top:10px">
                   <table id="waGroupsTable">
                     <thead>
                       <tr>
-                        <th title="Tick to include this group in the message above">Send</th>
+                        <th title="Tick the groups you want to work with">Select</th>
                         <th>Group</th>
                         <th>Category</th>
-                        <th>Daily time</th>
+                        <th>Devotion time</th>
                         <th>Active</th>
                         <th></th>
                       </tr>
@@ -5677,7 +5664,7 @@ textarea {
               <section class="panel">
                 <div class="bar">
                   <h2 style="margin:0; flex:1">Broadcast queue</h2>
-                  <button class="btn small" id="waFlush">Send queued now</button>
+                  <button class="btn small" id="waFlush">Retry stuck sends</button>
                 </div>
                 <div class="hint" id="waConfig"></div>
                 <div class="scroll" style="margin-top:10px">
@@ -5697,8 +5684,12 @@ textarea {
                   </table>
                 </div>
                 <div class="hint" style="margin-top: 8px">
-                  Queued rows can be <b>edited</b> or <b>removed</b> until the
-                  bot sends them; already-sent rows stay for the record.
+                  Rows appear here from <b>publishes</b> and the
+                  <b>scheduled morning devotions</b>. The bot delivers queued
+                  rows automatically (oldest first) while the phone is linked.
+                  <b>Send now</b> jumps a row to the front; <b>Edit</b> and
+                  <b>Delete</b> work until it is sent; sent rows stay for the
+                  record.
                 </div>
               </section>
             </div>
@@ -5714,8 +5705,7 @@ textarea {
                 <div class="hint" style="margin-top: 10px">
                   Everything about pairing lives here: the QR, the reset
                   button, and the instructions. While the phone is linked you
-                  never need this tab — publishes and composed messages deliver
-                  automatically.
+                  never need this tab — publishes deliver automatically.
                 </div>
               </section>
             </div>
@@ -7410,7 +7400,7 @@ async function performWaReset() {
     }
   });
 }
-/* --- WhatsApp page tabs, queue editing, composed sends --- */
+/* --- WhatsApp page tabs, group working set, queue actions --- */
 function waTabShow(name) {
   const panes = { groups: "waPaneGroups", queue: "waPaneQueue", pair: "waPanePair" };
   for (const [key, pane] of Object.entries(panes))
@@ -7422,35 +7412,122 @@ function waTabShow(name) {
   }
   if (name === "queue" && !window.__waQueue) loadWhatsapp();
 }
-function updateWaComposeCount() {
-  const boxes = document.querySelectorAll("[data-wasend]");
-  const ticked = [...boxes].filter((b) => b.checked).length;
-  const out = $("waComposeCount");
-  if (out)
-    out.textContent = boxes.length
-      ? ticked
-        ? `${ticked} of ${boxes.length} groups ticked.`
-        : "No groups ticked yet — tick the Send column below."
-      : "Link the bot and sync groups to choose recipients.";
+function waPicked() {
+  return [...(window.__waPick || [])];
 }
-async function waComposeSend() {
-  const text = $("waComposeText").value.trim();
-  const targets = [...document.querySelectorAll("[data-wasend]:checked")].map(
-    (b) => b.dataset.wasend,
-  );
-  await withBusy($("waComposeSend"), "Queuing…", async () => {
-    try {
-      const r = await api("/studio/whatsapp/send", {
-        method: "POST",
-        body: JSON.stringify({ text, targets }),
-      });
-      $("waComposeMsg").textContent = r.note || "Queued.";
-      $("waComposeText").value = "";
-      await loadWhatsapp();
-    } catch (e) {
-      if (e.message !== "auth") $("waComposeMsg").textContent = "⚠ " + e.message;
+function updateWaPickBar() {
+  const bar = $("waPickBar");
+  if (!bar) return;
+  const picked = waPicked().length;
+  bar.style.display = picked ? "" : "none";
+  $("waPickCount").textContent =
+    picked + " group" + (picked === 1 ? "" : "s") + " selected";
+  const only = Boolean(window.__waPickOnly);
+  $("waToggleFilter").textContent = only ? "Show all" : "Selected only";
+  const groups = window.__waGroups || [];
+  const instant = groups.filter((g) => g.active && !g.sendTime).length;
+  const scheduled = groups.filter((g) => g.active && g.sendTime).length;
+  $("waSummary").textContent = groups.length
+    ? groups.length + " groups · " + instant + " instant · " + scheduled + " scheduled daily"
+    : "";
+}
+function updateWaGroupsView() {
+  const only = Boolean(window.__waPickOnly);
+  const picked = new Set(waPicked());
+  const items = window.__waGroups || [];
+  const visible = only ? items.filter((g) => picked.has(g.id)) : items;
+  $("waGroupsTable").querySelector("tbody").innerHTML =
+    visible
+      .map(
+        (g) =>
+          `<tr>
+        <td><input type="checkbox" aria-label="Select ${esc(g.name || g.jid)} for bulk actions" data-wapick="${esc(g.id)}" ${picked.has(g.id) ? "checked" : ""}></td>
+        <td>${esc(g.name || g.jid)}<div class="reason" style="overflow-wrap:anywhere">${esc(g.jid)}</div></td>
+        <td><input value="${esc(g.category || "")}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
+        <td><input type="text" placeholder="HH:mm or empty" aria-label="Devotion delivery time in East Africa Time" value="${esc(g.sendTime || "")}" data-watime="${g.id}" style="max-width:110px"></td>
+        <td><input type="checkbox" aria-label="Active group delivery" data-waactive="${g.id}" ${g.active ? "checked" : ""}></td>
+        <td style="white-space:nowrap"><button class="mini primary" data-wasave="${g.id}">Save</button> <button class="mini" data-watest="${g.id}">Test</button></td>
+      </tr>`,
+      )
+      .join("") ||
+    (only
+      ? '<tr><td colspan="6" class="muted">None of the selected groups match — press <b>Show all</b>.</td></tr>'
+      : '<tr><td colspan="6" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>');
+  updateWaPickBar();
+}
+async function waBulkSaveTime(time) {
+  const targets = waPicked();
+  await withBusy($("waBulkTime"), "Applying…", async () => {
+    let done = 0;
+    for (const id of targets) {
+      const g = (window.__waGroups || []).find((row) => row.id === id);
+      if (!g) continue;
+      try {
+        await api("/studio/whatsapp/groups/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: JSON.stringify({
+            name: g.name,
+            category: g.category || null,
+            sendTime: time || null,
+            active: Boolean(g.active),
+          }),
+        });
+        done += 1;
+      } catch (e) {
+        if (e.message !== "auth") {
+          $("waGroupsMsg").textContent = "⚠ " + e.message;
+          break;
+        }
+      }
     }
+    if (done)
+      $("waGroupsMsg").textContent =
+        "Devotion time " + (time || "cleared") + " applied to " + done + " group" + (done === 1 ? "" : "s") + ".";
+    await loadWhatsappGroups();
   });
+}
+async function waBulkActive(active) {
+  const targets = waPicked();
+  await withBusy($(active ? "waBulkOn" : "waBulkOff"), "Applying…", async () => {
+    let done = 0;
+    for (const id of targets) {
+      const g = (window.__waGroups || []).find((row) => row.id === id);
+      if (!g) continue;
+      try {
+        await api("/studio/whatsapp/groups/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: JSON.stringify({
+            name: g.name,
+            category: g.category || null,
+            sendTime: g.sendTime || null,
+            active,
+          }),
+        });
+        done += 1;
+      } catch (e) {
+        if (e.message !== "auth") {
+          $("waGroupsMsg").textContent = "⚠ " + e.message;
+          break;
+        }
+      }
+    }
+    if (done)
+      $("waGroupsMsg").textContent =
+        (active ? "Activated " : "Paused ") + done + " group" + (done === 1 ? "" : "s") + ".";
+    await loadWhatsappGroups();
+  });
+}
+async function waDispatch(id) {
+  try {
+    const r = await api("/studio/whatsapp/queue/" + encodeURIComponent(id) + "/dispatch", {
+      method: "POST",
+      body: "{}",
+    });
+    $("waConfig").textContent = r.note || "Moved to the front of the queue.";
+    await loadWhatsapp();
+  } catch (e) {
+    if (e.message !== "auth") $("waConfig").textContent = "⚠ " + e.message;
+  }
 }
 async function waQueueEdit(id) {
   window.__waQueueEditing = id;
@@ -7509,24 +7586,12 @@ async function loadWhatsappGroups() {
   try {
     const data = await api("/studio/whatsapp/groups");
     $("waGroupsTable").querySelector("thead").innerHTML =
-      '<tr><th title="Tick to include this group in the message above">Send</th><th>Group</th><th>Category</th><th>Daily time</th><th>Active</th><th></th></tr>';
-    $("waGroupsTable").querySelector("tbody").innerHTML =
-      data.items
-        .map(
-          (g) =>
-            `<tr>
-        <td><input type="checkbox" aria-label="Send composed message to ${esc(g.name || g.jid)}" data-wasend="${esc(g.jid)}"></td>
-        <td>${esc(g.name || g.jid)}<div class="reason" style="overflow-wrap:anywhere">${esc(g.jid)}</div></td>
-        <td><input value="${esc(g.category || "")}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
-        <td><input type="text" placeholder="HH:mm" aria-label="Daily delivery time in East Africa Time" value="${esc(g.sendTime || "")}" data-watime="${g.id}" style="max-width:110px"></td>
-        <td><input type="checkbox" aria-label="Active group delivery" data-waactive="${g.id}" ${g.active ? "checked" : ""}></td>
-        <td style="white-space:nowrap"><button class="mini primary" data-wasave="${g.id}">Save</button> <button class="mini" data-watest="${g.id}">Test</button></td>
-      </tr>`,
-        )
-        .join("") ||
-      '<tr><td colspan="6" class="muted">No groups yet — link the bot, then press <b>Sync from WhatsApp</b>; the groups your number has joined appear here.</td></tr>';
+      '<tr><th title="Tick the groups you want to work with">Select</th><th>Group</th><th>Category</th><th>Devotion time</th><th>Active</th><th></th></tr>';
     window.__waGroups = data.items;
-    updateWaComposeCount();
+    // Forget picks that no longer exist on the list.
+    const known = new Set(data.items.map((g) => g.id));
+    window.__waPick = new Set(waPicked().filter((id) => known.has(id)));
+    updateWaGroupsView();
   } catch (e) {
     if (e.message !== "auth") $("waGroupsMsg").textContent = "⚠ " + e.message;
   }
@@ -7536,6 +7601,8 @@ async function syncWhatsappGroups() {
     try {
       const r = await api("/studio/whatsapp/groups/sync", { method: "POST" });
       $("waGroupsMsg").textContent = r.note || "Sync queued.";
+      // A sync is the moment to see the whole list again.
+      window.__waPickOnly = false;
       setTimeout(loadWhatsappGroups, 8000);
     } catch (e) {
       if (e.message !== "auth") $("waGroupsMsg").textContent = "⚠ " + e.message;
@@ -7618,14 +7685,19 @@ function renderWhatsappQueue(items) {
           return `<tr><td colspan="7"><textarea id="waEditBox" rows="6" maxlength="3500" style="width:100%">${esc(
             r.text || "",
           )}</textarea><div class="bar" style="margin-top:8px"><button class="mini primary" data-waedit-save="${r.id}">Save changes</button> <button class="mini" data-waedit-cancel="1">Cancel</button></div></td></tr>`;
+        const actions = [];
+        if (r.status !== "sent")
+          actions.push(
+            `<button class="mini primary" data-wadispatch="${r.id}">${r.attempts > 0 ? "Retry now" : "Send now"}</button>`,
+          );
+        if (r.status === "queued")
+          actions.push(
+            `<button class="mini" data-waedit="${r.id}">Edit</button> <button class="mini danger" data-wadelete="${r.id}">Delete</button>`,
+          );
         return (
           `<tr><td>${when(r.created_at)}</td><td>${esc(r.kind)}</td><td class="reason" style="max-width:180px; overflow-wrap:anywhere">${esc(r.target || "—")}</td>` +
           `<td><span class="chip ${r.status}">${r.status}</span></td><td>${r.attempts}</td><td class="reason">${esc(r.error || "")}</td>` +
-          `<td style="white-space:nowrap">${
-            r.status === "queued"
-              ? `<button class="mini" data-waedit="${r.id}">Edit</button> <button class="mini danger" data-wadelete="${r.id}">Delete</button>`
-              : ""
-          }</td></tr>`
+          `<td style="white-space:nowrap">${actions.join(" ")}</td></tr>`
         );
       })
       .join("") ||
@@ -7637,9 +7709,8 @@ async function performWaFlush() {
       method: "POST",
       body: "{}",
     });
-    $("waMsg").textContent = r.tried
-      ? `Attempted ${r.tried}, sent ${r.sent}.`
-      : "Nothing to send (or gateway not configured).";
+    $("waMsg").textContent =
+      r.note || (r.tried ? `Attempted ${r.tried}, sent ${r.sent}.` : "Nothing stuck.");
     await loadWhatsapp();
   } catch (e) {
     if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
@@ -7958,19 +8029,44 @@ $("waGroupsTable").addEventListener("click", (e) => {
 $("waTabGroups").addEventListener("click", () => waTabShow("groups"));
 $("waTabQueue").addEventListener("click", () => waTabShow("queue"));
 $("waTabPair").addEventListener("click", () => waTabShow("pair"));
-$("waComposeAll").addEventListener("click", () => {
-  document.querySelectorAll("[data-wasend]").forEach((b) => (b.checked = true));
-  updateWaComposeCount();
-});
-$("waComposeClear").addEventListener("click", () => {
-  document.querySelectorAll("[data-wasend]").forEach((b) => (b.checked = false));
-  updateWaComposeCount();
-});
-$("waComposeSend").addEventListener("click", waComposeSend);
 $("waGroupsTable").addEventListener("change", (e) => {
-  if (e.target?.dataset?.wasend !== undefined) updateWaComposeCount();
+  const pick = e.target?.dataset?.wapick;
+  if (pick === undefined) return;
+  window.__waPick ??= new Set();
+  if (e.target.checked) window.__waPick.add(pick);
+  else {
+    window.__waPick.delete(pick);
+    if (window.__waPickOnly && !window.__waPick.size) window.__waPickOnly = false;
+  }
+  updateWaGroupsView();
+});
+$("waToggleFilter").addEventListener("click", () => {
+  window.__waPickOnly = !window.__waPickOnly;
+  updateWaGroupsView();
+});
+$("waBulkTime").addEventListener("click", async () => {
+  const picked = waPicked().length;
+  const time = window.prompt(
+    "Devotion time for the " + picked + " selected group" + (picked === 1 ? "" : "s") + " — 24-hour East Africa time (e.g. 06:30). Leave empty to clear it:",
+    "06:30",
+  );
+  if (time === null) return;
+  const clean = time.trim();
+  if (clean && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clean)) {
+    $("waGroupsMsg").textContent = "⚠ Use HH:mm (24-hour), e.g. 06:30 — or leave empty to clear.";
+    return;
+  }
+  await waBulkSaveTime(clean);
+});
+$("waBulkOn").addEventListener("click", () => waBulkActive(true));
+$("waBulkOff").addEventListener("click", () => waBulkActive(false));
+$("waPickClear").addEventListener("click", () => {
+  window.__waPick = new Set();
+  window.__waPickOnly = false;
+  updateWaGroupsView();
 });
 $("waTable").addEventListener("click", (e) => {
+  if (e.target?.dataset?.wadispatch) waDispatch(e.target.dataset.wadispatch);
   if (e.target?.dataset?.waedit) waQueueEdit(e.target.dataset.waedit);
   if (e.target?.dataset?.wadelete) waQueueDelete(e.target.dataset.wadelete);
   if (e.target?.dataset?.waeditSave) waQueueSave(e.target.dataset.waeditSave);
@@ -9473,8 +9569,8 @@ async function waReset() {
 async function waFlush() {
   if (
     await confirmChange(
-      "Send queued broadcasts?",
-      "The WhatsApp service will attempt delivery to active groups.",
+      "Retry stuck sends?",
+      "Every queued broadcast moves to the front of the queue and failed ones get fresh attempts — the bot delivers within ~20 seconds while linked.",
       "Send queued messages",
     )
   )
