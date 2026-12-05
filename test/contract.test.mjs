@@ -906,6 +906,11 @@ test('journey completion is idempotent and the streak engine runs its states', a
   const status = await api(`/journey/status?date=${J.d4}`, { token });
   assert.equal(status.json.completed ?? Boolean(status.json.completion), true);
   assert.equal(status.json.streak.longestStreak >= 3, true);
+  assert.deepEqual(
+    status.json.streak.gracedDates,
+    [J.d3],
+    'the calendar learns which days grace kept alive',
+  );
   const nextDay = await api('/journey/status?date=2026-12-05', { token });
   assert.equal(nextDay.json.streak.state, 'fresh_start', 'a run without its as-of day is not live');
 });

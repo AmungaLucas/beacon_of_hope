@@ -111,8 +111,8 @@ async function persistGraceUses(userId, dates) {
   }
 }
 
-function streakView(result) {
-  return {
+function streakView(result, gracedDates) {
+  const view = {
     state: result.state,
     currentStreak: result.currentStreak,
     longestStreak: result.longestStreak,
@@ -120,6 +120,10 @@ function streakView(result) {
     graceRemaining: result.graceRemaining,
     lastCompletedDate: result.lastCompleted,
   };
+  // The mood calendar marks the days grace quietly kept alive; the persisted
+  // truth from grace_uses, capped to the calendar's 90-day window.
+  if (gracedDates) view.gracedDates = gracedDates;
+  return view;
 }
 
 // --- Mood check-in (single-select, optional note, upsert per local day) ---
@@ -311,7 +315,13 @@ memberRouter.get(
         ? { date: completionRows[0].local_date, completedAtUtc: completionRows[0].completed_at_utc, source: completionRows[0].source }
         : null,
       mood: moodRows.length ? moodToApi(moodRows[0]) : null,
-      streak: streakView(result),
+      streak: streakView(
+        result,
+        (events.graceUses ?? [])
+          .filter((day) => day <= asOf && day >= addDays(asOf, -89))
+          .sort()
+          .slice(-90),
+      ),
       devotional: devotionalRows.length ? devotionalToApi(devotionalRows[0]) : null,
     });
   }),
