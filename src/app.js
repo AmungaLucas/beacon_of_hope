@@ -38,6 +38,12 @@ function corsMiddleware(req, res, next) {
 }
 
 export async function createApp() {
+  // The schema always matches the deployed code: runMigrations is idempotent
+  // and initDb() has already connected, so applying it at boot makes a
+  // forgotten `npm run migrate` after a deploy harmless.
+  const db = await import('./db.js');
+  const { runMigrations } = await import('./migrate.js');
+  await runMigrations(db.query, db.exec);
   const app = express();
   app.set('trust proxy', 'loopback');
   app.disable('x-powered-by');
