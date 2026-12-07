@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
   name VARCHAR(150) NOT NULL DEFAULT '',
   category VARCHAR(60) NOT NULL DEFAULT '',
   send_time VARCHAR(5) NULL,
+  schedule_json TEXT NULL,
   active TINYINT NOT NULL DEFAULT 0,
   created_at VARCHAR(40) NOT NULL,
   updated_at VARCHAR(40) NOT NULL

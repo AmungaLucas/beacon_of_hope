@@ -12,8 +12,9 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { exec, query } from './db.js';
 import { config } from './config.js';
-import { ApiError, asyncHandler, cleanText, nowIso, uuid } from './util.js';
+import { ApiError, asyncHandler, cleanText, nairobiDayBounds, nowIso, uuid } from './util.js';
 import { requireRole } from './auth.js';
+import { eatParts, describeSchedule, parseSchedule, runsBetween, validateSchedule } from './schedule.js';
 
 const MAX_ATTEMPTS = 10;
 const BOT_HEARTBEAT = path.join(process.cwd(), 'tmp', 'whatsapp-bot.json');
@@ -38,17 +39,36 @@ export function botState() {
 
 export async function planWhatsapp(kind, record, publishAt, connection = { query }) {
   const groups = await connection.query(
-    'SELECT jid, name, category, send_time FROM whatsapp_groups WHERE active = 1 ORDER BY name, jid',
+    'SELECT id, jid, name, category, send_time, schedule_json FROM whatsapp_groups WHERE active = 1 ORDER BY name, jid',
   );
-  const eastAfricaDate = new Date(Date.parse(publishAt) + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const publishMs = Date.parse(publishAt);
   return groups
     .filter((group) => kind !== 'devotional' || !group.category ||
       group.category.toLowerCase() === record.category?.toLowerCase())
     .map((group) => {
-      const slot = kind === 'devotional' && group.send_time
-        ? new Date(`${eastAfricaDate}T${group.send_time}:00+03:00`).toISOString()
-        : publishAt;
-      return { target: group.jid, name: group.name || group.jid, deliveryAt: slot > publishAt ? slot : publishAt };
+      // A scheduled group receives the devotion on its next run at/after the
+      // publish moment (found within ~a week); an instant group receives it
+      // at publication, or at its daily time if that comes later that day.
+      const schedule = parseSchedule(group.schedule_json, group.send_time);
+      let slot = publishAt;
+      if (schedule && kind === 'devotional') {
+        const window = 24 * 60 * 60 * 1000;
+        let cursor = publishMs;
+        for (let day = 0; day < 8 && slot === publishAt; day += 1) {
+          for (const run of runsBetween(schedule, cursor, cursor + window)) {
+            if (Date.parse(run) >= publishMs) {
+              slot = run;
+              break;
+            }
+          }
+          cursor += window;
+        }
+      } else if (kind === 'devotional' && group.send_time) {
+        const eastAfricaDate = new Date(publishMs + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const timed = new Date(`${eastAfricaDate}T${group.send_time}:00+03:00`).toISOString();
+        if (timed > publishAt) slot = timed;
+      }
+      return { target: group.jid, name: group.name || group.jid, deliveryAt: slot };
     });
 }
 
@@ -146,7 +166,75 @@ export async function flushWhatsappQueue(limit = 5) {
 }
 
 export function startWhatsappFlush() {
-  setInterval(() => void flushWhatsappQueue(), 60000);
+  setInterval(() => {
+    void (async () => {
+      // The scheduler turns recurring group schedules into concrete queue
+      // rows (today's devotion, per group, at the group's slot); the flush
+      // then delivers whatever is due.
+      try {
+        await runScheduleTick();
+      } catch (error) {
+        console.error('[whatsapp] schedule tick failed:', error?.message || error);
+      }
+      await flushWhatsappQueue();
+    })();
+  }, 60000);
+}
+
+// --- The recurring scheduler tick -------------------------------------
+// Each tick looks ~70 seconds back (slight overlap with the previous tick is
+// safe: the dedupe key includes the exact run instant). For every active
+// scheduled group whose slot came due, today's published devotional — the one
+// whose publish_at falls on that EAT day and matches the group's category —
+// is enqueued at the group's slot. Days without a published devotion simply
+// send nothing: a schedule delivers content, never filler.
+export async function runScheduleTick(nowMs = Date.now()) {
+  const WINDOW_MS = 70 * 1000;
+  const from = nowMs - WINDOW_MS;
+  const groups = await query(
+    'SELECT id, jid, name, category, send_time, schedule_json FROM whatsapp_groups WHERE active = 1',
+  );
+  let queued = 0;
+  let due = 0;
+  for (const group of groups) {
+    const schedule = parseSchedule(group.schedule_json, group.send_time);
+    if (!schedule) continue;
+    for (const run of runsBetween(schedule, from, nowMs)) {
+      due += 1;
+      const eatDay = eatParts(Date.parse(run)).date;
+      const bounds = nairobiDayBounds(eatDay);
+      if (!bounds) continue;
+      const params = [bounds.start, bounds.end];
+      let categorySql = '';
+      if (group.category) {
+        categorySql = ' AND LOWER(category) = LOWER(?)';
+        params.push(group.category);
+      }
+      const candidates = await query(
+        `SELECT * FROM devotionals
+          WHERE status = 'published' AND publish_at >= ? AND publish_at < ?${categorySql}
+          ORDER BY publish_at ASC LIMIT 1`,
+        params,
+      );
+      const record = candidates[0];
+      if (!record) continue;
+      const dedupeKey = `sched:${group.id}:${run}`;
+      const existing = await query('SELECT id FROM whatsapp_queue WHERE dedupe_key = ? LIMIT 1', [dedupeKey]);
+      if (existing.length) continue;
+      try {
+        await exec(
+          `INSERT INTO whatsapp_queue
+            (id, kind, target, text, status, attempts, dedupe_key, created_at, delivery_at, content_id, content_title)
+            VALUES (?, 'devotional', ?, ?, 'queued', 0, ?, ?, ?, ?, ?)`,
+          [uuid(), group.jid, devotionalBroadcast(record), dedupeKey, nowIso(), run, record.id, record.title_en],
+        );
+        queued += 1;
+      } catch (error) {
+        if (!String(error?.message || '').includes('UNIQUE') && error?.code !== 'ER_DUP_ENTRY') throw error;
+      }
+    }
+  }
+  return { queued, due, groups: groups.length };
 }
 
 // --- Broadcast texts (Nobuk-style: bold title, short body, app footer) ---
@@ -191,8 +279,6 @@ export function inspirationBroadcast(row) {
 }
 
 // --- Admin endpoints for the dashboard ---
-const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-
 export const whatsappRouter = Router();
 whatsappRouter.use(requireRole('admin'));
 
@@ -298,7 +384,7 @@ whatsappRouter.get(
   asyncHandler(async (_req, res) => {
     const bot = botState();
     const rows = await query(
-      'SELECT id, jid, name, category, send_time AS sendTime, active, updated_at FROM whatsapp_groups ORDER BY active DESC, name ASC',
+      'SELECT id, jid, name, category, send_time AS sendTime, schedule_json, active, updated_at FROM whatsapp_groups ORDER BY active DESC, name ASC',
     );
     // While the bot has a live session, any row its last connect-sync did not
     // touch is not in the real group list (left the group, or left over from
@@ -316,6 +402,13 @@ whatsappRouter.get(
         return Number.isNaN(t) ? true : t >= cutoff;
       });
     }
+    // The schedule rides as a parsed object plus its human description; the
+    // legacy sendTime stays for older dashboards still showing a daily time.
+    items = items.map((row) => {
+      const schedule = parseSchedule(row.schedule_json, row.sendTime);
+      const { schedule_json: _json, ...rest } = row;
+      return { ...rest, schedule, scheduleText: describeSchedule(schedule) };
+    });
     res.json({ items, bot: { linked: bot.fresh } });
   }),
 );
@@ -327,15 +420,34 @@ whatsappRouter.put(
     if (!rows.length) throw new ApiError(404, 'That group is not on the list.', 'NOT_FOUND');
     const name = cleanText(req.body?.name, 100);
     const category = cleanText(req.body?.category, 60);
-    const sendTime = req.body?.sendTime ? String(req.body.sendTime).trim() : null;
-    if (sendTime && !TIME_RE.test(sendTime))
-      throw new ApiError(400, 'Daily time must be HH:MM (24-hour), e.g. 06:00.', 'TIME_INVALID');
+    // The schedule is the recurrence (daily / weekly / monthly / cron). A
+    // legacy sendTime is still accepted from older dashboards: it means daily.
+    const schedule = req.body?.schedule !== undefined
+      ? validateSchedule(req.body.schedule)
+      : req.body?.sendTime !== undefined
+        ? validateSchedule(req.body.sendTime ? { freq: 'daily', time: String(req.body.sendTime).trim() } : null)
+        : undefined;
     const active = req.body?.active ? 1 : 0;
+    const current = await query('SELECT schedule_json, send_time FROM whatsapp_groups WHERE id = ?', [req.params.id]);
+    const existing = parseSchedule(current[0]?.schedule_json, current[0]?.send_time);
+    const nextSchedule = schedule === undefined ? existing : schedule;
+    const scheduleJson = nextSchedule ? JSON.stringify(nextSchedule) : null;
+    const legacyTime = nextSchedule && nextSchedule.freq === 'daily' ? nextSchedule.time : null;
     await exec(
-      'UPDATE whatsapp_groups SET name = ?, category = ?, send_time = ?, active = ?, updated_at = ? WHERE id = ?',
-      [name, category, sendTime, active, nowIso(), req.params.id],
+      'UPDATE whatsapp_groups SET name = ?, category = ?, send_time = ?, schedule_json = ?, active = ?, updated_at = ? WHERE id = ?',
+      [name, category, legacyTime, scheduleJson, active, nowIso(), req.params.id],
     );
-    res.json({ ok: true });
+    res.json({ ok: true, schedule: nextSchedule, scheduleText: describeSchedule(nextSchedule) });
+  }),
+);
+
+// Manual scheduler pass — cPanel cron can call this instead of waiting for the
+// API process's own 60-second tick (useful right after a server restart).
+whatsappRouter.post(
+  '/whatsapp/schedule-tick',
+  asyncHandler(async (_req, res) => {
+    const result = await runScheduleTick();
+    res.json({ ok: true, ...result, note: `${result.due} slot${result.due === 1 ? '' : 's'} due, ${result.queued} queued.` });
   }),
 );
 

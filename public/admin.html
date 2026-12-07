@@ -3867,6 +3867,10 @@ td .reason {
   background: var(--success-bg);
   color: var(--success);
 }
+.chip.scheduled {
+  background: var(--info-bg);
+  color: var(--info);
+}
 .chip.review,
 .chip.pending,
 .chip.queued {
@@ -4852,6 +4856,8 @@ textarea {
                     Recent content</button
                   ><button data-desk="review" aria-pressed="false">
                     Needs review <span id="reviewCount">0</span></button
+                  ><button data-desk="scheduled" aria-pressed="false">
+                    Scheduled</button
                   ><button data-desk="published" aria-pressed="false">
                     Published
                   </button>
@@ -4989,6 +4995,7 @@ textarea {
                     <option value="">All statuses</option>
                     <option value="draft">Draft</option>
                     <option value="review">In review</option>
+                    <option value="scheduled">Scheduled</option>
                     <option value="published">Published</option></select
                   ><button
                     class="icon-btn"
@@ -5144,6 +5151,27 @@ textarea {
                         placeholder="YYYY-MM-DD HH:mm"
                         style="width:auto"
                       />
+                      <label
+                        class="bar"
+                        for="devWhatsapp"
+                        style="margin:10px 0; gap:8px; align-items:center; white-space:normal; font-weight:500"
+                      >
+                        <input
+                          id="devWhatsapp"
+                          type="checkbox"
+                          checked
+                          aria-label="Also deliver on WhatsApp"
+                          style="width:auto"
+                        />
+                        <span
+                          >Also deliver on WhatsApp<span class="hint"
+                            >— each active group receives this devotion on its
+                            own schedule (instant groups get it at
+                            publication). The delivery list is confirmed before
+                            publishing.</span
+                          ></span
+                        >
+                      </label>
                       <button class="btn secondary" id="devPublish">
                         Publish
                       </button>
@@ -5615,9 +5643,14 @@ textarea {
                   <button class="btn small" id="waFlush">Retry failed deliveries</button>
                 </div>
                 <div class="hint">
-                  Active groups appear here and receive eligible publishes. Use
-                  <b>Sync from WhatsApp</b> or <b>Manage all groups</b> to add or
-                  reactivate a group. Devotion times are in East Africa Time.
+                  Pick one group and use its <b>Schedule</b> pill — daily at
+                  6:00 AM, every Monday at 3 PM, the 1st and last day of the
+                  month, or a custom cron — and at that moment the group
+                  receives <b>today’s devotion</b>. The <b>Category</b> the
+                  group is set to is the devotional category it receives
+                  (empty means everything); a group set to “Joy” only receives
+                  joy-themed devotions, and a day without a matching published
+                  devotion sends nothing. Days and times are East Africa Time.
                 </div>
                 <div
                   class="bar"
@@ -5628,10 +5661,11 @@ textarea {
                   <button class="mini primary" id="waToggleFilter" type="button">
                     Selected only
                   </button>
-                  <button class="mini" id="waBulkTime" type="button">
-                    Set devotion time
-                  </button>
-                  <button class="mini" id="waBulkOn" type="button">Activate</button>
+                  <button class="mini" id="waBulkSchedule" type="button">
+                    Set schedule</button
+                  ><button class="mini" id="waBulkCategory" type="button">
+                    Set category</button
+                  ><button class="mini" id="waBulkOn" type="button">Activate</button>
                   <button class="mini" id="waBulkOff" type="button">Pause</button>
                   <button class="mini danger" id="waPickClear" type="button">
                     Clear selection
@@ -5643,8 +5677,8 @@ textarea {
                       <tr>
                         <th title="Tick the groups you want to work with">Select</th>
                         <th>Group</th>
-                        <th>Category</th>
-                        <th>Devotion time</th>
+                        <th title="Which devotional category this group receives">Category</th>
+                        <th>Schedule</th>
                         <th>Active</th>
                         <th></th>
                       </tr>
@@ -5825,6 +5859,130 @@ textarea {
         <button class="btn secondary" id="confirmCancel" data-initial-focus>
           Cancel</button
         ><button class="btn danger" id="confirmProceed">Confirm</button>
+      </div>
+    </dialog>
+    <dialog
+      class="ui-dialog"
+      id="scheduleDialog"
+      aria-labelledby="scheduleTitle"
+      data-dismiss="outside"
+    >
+      <div class="modal-head">
+        <div>
+          <span class="eyebrow">GROUP DELIVERY · EAST AFRICA TIME</span>
+          <h2 id="scheduleTitle">Schedule devotion</h2>
+          <p class="hint" id="scheduleGroupLabel">—</p>
+        </div>
+        <button
+          class="icon-btn"
+          data-dialog-close
+          aria-label="Close schedule editor"
+        >
+          <span data-icon="close"></span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="bar" role="tablist" aria-label="Schedule frequency" style="gap:6px; flex-wrap:wrap">
+          <button
+            class="mini primary"
+            data-freq="daily"
+            role="tab"
+            aria-selected="true"
+            type="button"
+          >
+            Daily</button
+          ><button class="mini" data-freq="weekly" role="tab" aria-selected="false" type="button">
+            Weekly</button
+          ><button class="mini" data-freq="monthly" role="tab" aria-selected="false" type="button">
+            Monthly</button
+          ><button class="mini" data-freq="custom" role="tab" aria-selected="false" type="button">
+            Cron
+          </button>
+        </div>
+        <div data-panel="daily">
+          <label class="field" for="schedDailyTime"
+            >Time (EAT)<input
+              id="schedDailyTime"
+              type="time"
+              value="06:00"
+          /></label>
+        </div>
+        <div data-panel="weekly" style="display: none">
+          <span class="field-label">Days of week</span>
+          <div class="bar" id="schedWeeklyDays" style="gap:6px; flex-wrap:wrap">
+            <button class="mini" data-day="1" type="button">Mon</button
+            ><button class="mini" data-day="2" type="button">Tue</button
+            ><button class="mini" data-day="3" type="button">Wed</button
+            ><button class="mini" data-day="4" type="button">Thu</button
+            ><button class="mini" data-day="5" type="button">Fri</button
+            ><button class="mini" data-day="6" type="button">Sat</button
+            ><button class="mini" data-day="7" type="button">Sun</button>
+          </div>
+          <label class="field" for="schedWeeklyTime"
+            >Time (EAT)<input
+              id="schedWeeklyTime"
+              type="time"
+              value="15:00"
+          /></label>
+        </div>
+        <div data-panel="monthly" style="display: none">
+          <span class="field-label">Days of month</span>
+          <div class="bar" id="schedMonthlyPresets" style="gap:6px; flex-wrap:wrap">
+            <button class="mini" data-preset="1" type="button">1st</button
+            ><button class="mini" data-preset="1, 15" type="button">1st &amp; 15th</button
+            ><button class="mini" data-preset="1, last" type="button">1st &amp; last</button
+            ><button class="mini" data-preset="last" type="button">Last day</button>
+          </div>
+          <label class="field" for="schedMonthlyDays"
+            >Days — 1–31 or “last”<input
+              id="schedMonthlyDays"
+              type="text"
+              value="1"
+              placeholder="e.g. 1, 15, last"
+          /></label>
+          <label class="field" for="schedMonthlyTime"
+            >Time (EAT)<input
+              id="schedMonthlyTime"
+              type="time"
+              value="06:00"
+          /></label>
+        </div>
+        <div data-panel="custom" style="display: none">
+          <label class="field" for="schedCron"
+            >Cron expression<input
+              id="schedCron"
+              type="text"
+              value="0 6 * * *"
+              spellcheck="false"
+              style="font-family: monospace"
+          /></label>
+          <p class="hint">
+            Standard 5-field cron — minute hour day-of-month month
+            day-of-week. Weekdays: 0 = Sun, 1 = Mon … 6 = Sat.
+          </p>
+        </div>
+        <div
+          style="border:1px solid var(--line); border-radius:10px; padding:12px 14px; display:grid; gap:6px; background:var(--surface, transparent)"
+        >
+          <div class="bar" style="margin:0">
+            <span class="hint" style="min-width:64px">Runs</span
+            ><strong id="schedPreviewHuman" style="font-size:14px; flex:1"
+              >Every day at 6:00 AM</strong
+            >
+          </div>
+          <div class="bar" style="margin:0">
+            <span class="hint" style="min-width:64px">Cron</span
+            ><code id="schedPreviewCron" style="font-size:13px">0 6 * * *</code>
+          </div>
+          <span class="hint"
+            >At each run the group receives that day’s published devotion
+            matching its category. Days without one send nothing.</span
+          >
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn secondary" data-dialog-close>Cancel</button>
+        <button class="btn primary" id="schedSave">Save schedule</button>
       </div>
     </dialog>
     <dialog
@@ -7416,11 +7574,31 @@ function updateWaPickBar() {
   const only = Boolean(window.__waPickOnly);
   $("waToggleFilter").textContent = only ? "Show all" : "Selected only";
   const groups = window.__waGroups || [];
-  const instant = groups.filter((g) => g.active && !g.sendTime).length;
-  const scheduled = groups.filter((g) => g.active && g.sendTime).length;
+  const scheduled = groups.filter((g) => g.active && g.schedule).length;
   $("waSummary").textContent = groups.length
-    ? groups.length + " groups · " + instant + " instant · " + scheduled + " scheduled daily"
+    ? groups.length + " groups · " + scheduled + " on a schedule"
     : "";
+}
+function waCategoryOptions(current) {
+  const known = window.__waCategories || [];
+  const all = [...new Set([...known, current].filter(Boolean))];
+  return (
+    '<option value=""' +
+    (!current ? " selected" : "") +
+    '>all</option>' +
+    all
+      .map(
+        (c) =>
+          '<option value="' +
+          esc(c) +
+          '"' +
+          (current === c ? " selected" : "") +
+          ">" +
+          esc(c) +
+          "</option>",
+      )
+      .join("")
+  );
 }
 function updateWaGroupsView() {
   const only = Boolean(window.__waPickOnly);
@@ -7428,6 +7606,8 @@ function updateWaGroupsView() {
   const items = window.__waGroups || [];
   const visible = items.filter((g) => only ? picked.has(g.id) : window.__waShowAll || g.active);
   $("waAllGroups").textContent = window.__waShowAll ? "Back to active groups" : "Manage all groups";
+  $("waGroupsTable").querySelector("thead").innerHTML =
+    '<tr><th title="Tick the groups you want to work with">Select</th><th>Group</th><th title="Which devotional category this group receives">Category</th><th>Schedule</th><th>Active</th><th></th></tr>';
   $("waGroupsTable").querySelector("tbody").innerHTML =
     visible
       .map(
@@ -7435,8 +7615,8 @@ function updateWaGroupsView() {
           `<tr>
         <td><input type="checkbox" aria-label="Select ${esc(g.name || g.jid)} for bulk actions" data-wapick="${esc(g.id)}" ${picked.has(g.id) ? "checked" : ""}></td>
         <td>${esc(g.name || g.jid)}<div class="reason" style="overflow-wrap:anywhere">${esc(g.jid)}</div></td>
-        <td><input value="${esc(g.category || "")}" data-wacat="${g.id}" placeholder="all" style="max-width:110px"></td>
-        <td><input type="text" placeholder="HH:mm or empty" aria-label="Devotion delivery time in East Africa Time" value="${esc(g.sendTime || "")}" data-watime="${g.id}" style="max-width:110px"></td>
+        <td><select data-wacat="${g.id}" aria-label="Devotional category for ${esc(g.name || g.jid)}" style="max-width:130px">${waCategoryOptions(g.category)}</select></td>
+        <td><button class="mini ${g.schedule ? "primary" : ""}" data-waschedule="${g.id}" title="${esc(g.scheduleText || "Instant — delivers when you publish")}">${esc(g.scheduleText || "Instant")}</button></td>
         <td><input type="checkbox" aria-label="Active group delivery" data-waactive="${g.id}" ${g.active ? "checked" : ""}></td>
         <td style="white-space:nowrap"><button class="mini primary" data-wasave="${g.id}">Save</button> <button class="mini" data-watest="${g.id}">Test</button></td>
       </tr>`,
@@ -7447,23 +7627,130 @@ function updateWaGroupsView() {
       : '<tr><td colspan="6" class="muted">No active groups. Open <b>Manage all groups</b> to activate existing groups, or sync to discover them.</td></tr>');
   updateWaPickBar();
 }
-async function waBulkSaveTime(time) {
-  const targets = waPicked();
-  await withBusy($("waBulkTime"), "Applying…", async () => {
+/* --- Schedule editor (per group and bulk) --- */
+const SCHED_FREQ_LABEL = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", custom: "Cron" };
+function schedPad(n) {
+  return String(n).padStart(2, "0");
+}
+function schedPrettyTime(t) {
+  const [h, m] = t.split(":").map(Number);
+  const period = h >= 12 ? "PM" : "AM";
+  return (h % 12 || 12) + ":" + schedPad(m) + " " + period;
+}
+function schedOrdinal(n) {
+  const v = n % 100;
+  return n + (["th", "st", "nd", "rd"][(v - 20) % 10] || ["th", "st", "nd", "rd"][v] || "th");
+}
+function schedFormatMonthly(str) {
+  return String(str)
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (/^last$/i.test(p) ? "last day" : /^\d+$/.test(p) ? schedOrdinal(Number(p)) : p))
+    .join(" and ");
+}
+function schedRead() {
+  const freq = window.__schedFreq || "daily";
+  if (freq === "custom")
+    return { freq, cron: $("schedCron").value.trim() || "0 6 * * *" };
+  const time = {
+    daily: $("schedDailyTime").value || "06:00",
+    weekly: $("schedWeeklyTime").value || "06:00",
+    monthly: $("schedMonthlyTime").value || "06:00",
+  }[freq];
+  const days = [...document.querySelectorAll("#schedWeeklyDays .mini.primary")].map((b) =>
+    Number(b.dataset.day),
+  );
+  return {
+    freq,
+    time,
+    weeklyDays: days.length ? days : [1],
+    monthlyDays: ($("schedMonthlyDays").value || "1").trim(),
+  };
+}
+function schedToCron(s) {
+  const [h, m] = s.time.split(":").map(Number);
+  if (s.freq === "daily") return m + " " + h + " * * *";
+  if (s.freq === "weekly")
+    return (
+      m + " " + h + " * * " + s.weeklyDays.slice().sort((a, b) => a - b).map((d) => (d === 7 ? 0 : d)).join(",")
+    );
+  if (s.freq === "monthly") {
+    if (s.monthlyDays.split(",").some((p) => /^last$/i.test(p.trim()))) return "(engine: last day)";
+    return m + " " + h + " " + s.monthlyDays.split(",").map((p) => p.trim()).join(",") + " * *";
+  }
+  return s.cron;
+}
+function schedDescribe(s) {
+  if (s.freq === "custom") return "Cron " + s.cron;
+  const at = "at " + schedPrettyTime(s.time);
+  const DAY_NAMES = { 1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday" };
+  if (s.freq === "daily") return "Every day " + at;
+  if (s.freq === "weekly")
+    return s.weeklyDays.slice().sort((a, b) => a - b).map((d) => DAY_NAMES[d]).join(", ") + " " + at;
+  return "On the " + schedFormatMonthly(s.monthlyDays) + " of the month " + at;
+}
+function schedPreview() {
+  const s = schedRead();
+  $("schedPreviewHuman").textContent = schedDescribe(s);
+  $("schedPreviewCron").textContent = schedToCron(s);
+}
+function schedShowFreq(freq) {
+  window.__schedFreq = freq;
+  for (const btn of document.querySelectorAll("#scheduleDialog [data-freq]")) {
+    btn.classList.toggle("primary", btn.dataset.freq === freq);
+    btn.setAttribute("aria-selected", String(btn.dataset.freq === freq));
+  }
+  for (const panel of document.querySelectorAll("#scheduleDialog [data-panel]"))
+    panel.style.display = panel.dataset.panel === freq ? "" : "none";
+  schedPreview();
+}
+function schedLoad(schedule) {
+  const s = schedule || { freq: "daily", time: "06:00" };
+  schedShowFreq(SCHED_FREQ_LABEL[s.freq] ? s.freq : "daily");
+  $("schedDailyTime").value = s.time || "06:00";
+  $("schedWeeklyTime").value = s.time || "06:00";
+  $("schedMonthlyTime").value = s.time || "06:00";
+  for (const btn of document.querySelectorAll("#schedWeeklyDays .mini")) {
+    const on = (s.weeklyDays || []).includes(Number(btn.dataset.day));
+    btn.classList.toggle("primary", on);
+    btn.setAttribute("aria-pressed", String(on));
+  }
+  $("schedMonthlyDays").value = Array.isArray(s.monthlyDays) ? s.monthlyDays.join(", ") : s.monthlyDays || "1";
+  $("schedCron").value = s.cron || "0 6 * * *";
+  schedPreview();
+}
+function openScheduleDialog(targets) {
+  window.__schedTargets = targets; // array of group ids this schedule applies to
+  const groups = window.__waGroups || [];
+  const label =
+    targets.length === 1
+      ? (groups.find((g) => g.id === targets[0]) || {}).name || targets[0]
+      : targets.length + " selected groups";
+  $("scheduleGroupLabel").textContent = label;
+  schedLoad(targets.length === 1 ? (groups.find((g) => g.id === targets[0]) || {}).schedule : null);
+  $("scheduleDialog").showModal();
+}
+async function saveScheduleDialog() {
+  const schedule = schedRead();
+  const targets = window.__schedTargets || [];
+  await withBusy($("schedSave"), "Saving…", async () => {
     let done = 0;
     for (const id of targets) {
       const g = (window.__waGroups || []).find((row) => row.id === id);
       if (!g) continue;
       try {
-        await api("/studio/whatsapp/groups/" + encodeURIComponent(id), {
+        const r = await api("/studio/whatsapp/groups/" + encodeURIComponent(id), {
           method: "PUT",
           body: JSON.stringify({
             name: g.name,
             category: g.category || null,
-            sendTime: time || null,
+            schedule,
             active: Boolean(g.active),
           }),
         });
+        g.schedule = r.schedule;
+        g.scheduleText = r.scheduleText;
         done += 1;
       } catch (e) {
         if (e.message !== "auth") {
@@ -7474,8 +7761,59 @@ async function waBulkSaveTime(time) {
     }
     if (done)
       $("waGroupsMsg").textContent =
-        "Devotion time " + (time || "cleared") + " applied to " + done + " group" + (done === 1 ? "" : "s") + ".";
+        "Schedule saved for " + done + " group" + (done === 1 ? "" : "s") + " · " + schedDescribe(schedule) + ".";
+    $("scheduleDialog").close();
+    updateWaGroupsView();
     await loadWhatsappGroups();
+  });
+}
+async function waBulkCategory() {
+  const targets = waPicked();
+  if (!targets.length) return;
+  const current = (window.__waGroups || []).find((g) => g.id === targets[0])?.category || "";
+  const known = window.__waCategories || [];
+  const options = ["", ...known].map(
+    (c) => (c ? "'" + c + "'" : "all") + (c === current ? " (current)" : ""),
+  );
+  const choice = window.prompt(
+    "Which devotional category should these " + targets.length + " groups receive?\n\nKnown categories:\n" +
+      (options.join("\n") || "none yet — type one") +
+      "\n\nLeave empty for all categories.",
+    current,
+  );
+  if (choice === null) return;
+  const category = choice.trim();
+  await withBusy($("waBulkCategory"), "Applying…", async () => {
+    let done = 0;
+    for (const id of targets) {
+      const g = (window.__waGroups || []).find((row) => row.id === id);
+      if (!g) continue;
+      try {
+        const r = await api("/studio/whatsapp/groups/" + encodeURIComponent(id), {
+          method: "PUT",
+          body: JSON.stringify({ name: g.name, category, schedule: g.schedule || null, active: Boolean(g.active) }),
+        });
+        g.category = category;
+        g.schedule = r.schedule;
+        g.scheduleText = r.scheduleText;
+        done += 1;
+      } catch (e) {
+        if (e.message !== "auth") {
+          $("waGroupsMsg").textContent = "⚠ " + e.message;
+          break;
+        }
+      }
+    }
+    if (done)
+      $("waGroupsMsg").textContent =
+        "Category set to “" +
+        (category || "all") +
+        "” on " +
+        done +
+        " group" +
+        (done === 1 ? "" : "s") +
+        ".";
+    updateWaGroupsView();
   });
 }
 async function waBulkActive(active) {
@@ -7491,7 +7829,7 @@ async function waBulkActive(active) {
           body: JSON.stringify({
             name: g.name,
             category: g.category || null,
-            sendTime: g.sendTime || null,
+            schedule: g.schedule || null,
             active,
           }),
         });
@@ -7576,9 +7914,16 @@ async function waQueueDelete(id) {
 }
 async function loadWhatsappGroups() {
   try {
+    // Categories come from the devotionals the team actually writes — the
+    // group's category chooses which of them the group receives.
+    if (!window.__waCategories) {
+      try {
+        window.__waCategories = (await api("/studio/devotionals/categories")).items;
+      } catch {
+        window.__waCategories = [];
+      }
+    }
     const data = await api("/studio/whatsapp/groups");
-    $("waGroupsTable").querySelector("thead").innerHTML =
-      '<tr><th title="Tick the groups you want to work with">Select</th><th>Group</th><th>Category</th><th>Devotion time</th><th>Active</th><th></th></tr>';
     window.__waGroups = data.items;
     // Forget picks that no longer exist on the list.
     const known = new Set(data.items.map((g) => g.id));
@@ -7631,7 +7976,7 @@ async function saveWhatsappGroup(id) {
     category:
       document.querySelector(`[data-wacat="${id}"]`)?.value?.trim() ??
       group.category,
-    sendTime: document.querySelector(`[data-watime="${id}"]`)?.value || null,
+    schedule: group.schedule || null,
     active: Boolean(document.querySelector(`[data-waactive="${id}"]`)?.checked),
   };
   await withBusy(
@@ -7639,12 +7984,16 @@ async function saveWhatsappGroup(id) {
     "Saving…",
     async () => {
       try {
-        await api("/studio/whatsapp/groups/" + id, {
+        const r = await api("/studio/whatsapp/groups/" + id, {
           method: "PUT",
           body: JSON.stringify(payload),
         });
+        group.category = payload.category;
+        group.schedule = r.schedule;
+        group.scheduleText = r.scheduleText;
         $("waGroupsMsg").textContent =
           "Group saved " + new Date().toLocaleTimeString();
+        updateWaGroupsView();
         await loadWhatsappGroups();
       } catch (e) {
         if (e.message !== "auth")
@@ -8051,6 +8400,12 @@ $("waGroupsSync").addEventListener("click", syncWhatsappGroups);
 $("waGroupsTable").addEventListener("click", (e) => {
   if (e.target?.dataset?.wasave) saveWhatsappGroup(e.target.dataset.wasave);
   if (e.target?.dataset?.watest) testWhatsappSend(e.target.dataset.watest);
+  if (e.target?.dataset?.waschedule) {
+    const targets = waPicked().length
+      ? [...new Set([e.target.dataset.waschedule, ...waPicked()])]
+      : [e.target.dataset.waschedule];
+    openScheduleDialog(targets);
+  }
 });
 $("waTabGroups").addEventListener("click", () => waTabShow("groups"));
 $("waTabQueue").addEventListener("click", () => waTabShow("queue"));
@@ -8070,20 +8425,29 @@ $("waToggleFilter").addEventListener("click", () => {
   window.__waPickOnly = !window.__waPickOnly;
   updateWaGroupsView();
 });
-$("waBulkTime").addEventListener("click", async () => {
-  const picked = waPicked().length;
-  const time = window.prompt(
-    "Devotion time for the " + picked + " selected group" + (picked === 1 ? "" : "s") + " — 24-hour East Africa time (e.g. 06:30). Leave empty to clear it:",
-    "06:30",
-  );
-  if (time === null) return;
-  const clean = time.trim();
-  if (clean && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clean)) {
-    $("waGroupsMsg").textContent = "⚠ Use HH:mm (24-hour), e.g. 06:30 — or leave empty to clear.";
-    return;
-  }
-  await waBulkSaveTime(clean);
+$("waBulkSchedule").addEventListener("click", () => {
+  if (!waPicked().length) return;
+  openScheduleDialog(waPicked());
 });
+document
+  .querySelectorAll("#scheduleDialog [data-freq]")
+  .forEach((btn) => btn.addEventListener("click", () => schedShowFreq(btn.dataset.freq)));
+document.querySelectorAll("#schedWeeklyDays .mini").forEach((btn) =>
+  btn.addEventListener("click", () => {
+    btn.classList.toggle("primary");
+    btn.setAttribute("aria-pressed", String(btn.classList.contains("primary")));
+    schedPreview();
+  }),
+);
+$("schedMonthlyPresets").addEventListener("click", (e) => {
+  const preset = e.target?.dataset?.preset;
+  if (!preset) return;
+  $("schedMonthlyDays").value = preset;
+  schedPreview();
+});
+for (const input of ["schedDailyTime", "schedWeeklyTime", "schedMonthlyTime", "schedMonthlyDays", "schedCron"])
+  $(input).addEventListener("input", schedPreview);
+$("schedSave").addEventListener("click", () => void saveScheduleDialog());
 $("waBulkOn").addEventListener("click", () => waBulkActive(true));
 $("waBulkOff").addEventListener("click", () => waBulkActive(false));
 $("waPickClear").addEventListener("click", () => {
@@ -8547,7 +8911,11 @@ async function activate(id) {
 }
 function renderDesk() {
   const rows = deskRows
-    .filter((r) => deskFilter === "all" || r.status === deskFilter)
+    .filter((r) => {
+      if (deskFilter === "all") return true;
+      const state = r.effectiveStatus || r.status;
+      return state === deskFilter;
+    })
     .slice(0, 4);
   $("recentContent").innerHTML = rows.length
     ? rows
@@ -8564,7 +8932,7 @@ function renderDesk() {
             " · " +
             esc(r.category || "Daily walk") +
             "</small></span>" +
-            chip(r.status) +
+            chip(r.effectiveStatus || r.status) +
             icon("chevron") +
             "</button>",
         )
@@ -8582,12 +8950,7 @@ function renderDesk() {
     ? "Showing " + rows.length + " recent devotionals"
     : "Your next reflection starts here.";
   const next = deskRows
-    .filter(
-      (r) =>
-        r.publishAt &&
-        Date.parse(r.publishAt) > Date.now() &&
-        r.status === "published",
-    )
+    .filter((r) => (r.effectiveStatus || r.status) === "scheduled")
     .sort((a, b) => Date.parse(a.publishAt) - Date.parse(b.publishAt))[0];
   $("nextReading").innerHTML = next
     ? '<span class="reading-ref">' +
@@ -8597,7 +8960,7 @@ function renderDesk() {
       '</h3><p class="reading-sub">' +
       esc(next.en?.subtitle || "A thoughtful reflection for the day ahead.") +
       "</p>" +
-      chip("published") +
+      chip("scheduled") +
       '<div class="reading-meta">' +
       esc(when(next.publishAt)) +
       " · " +
@@ -8814,7 +9177,7 @@ async function loadDevotions() {
             " · " +
             esc(r.category || "Daily walk") +
             "</div></td><td>" +
-            chip(r.status) +
+            chip(r.effectiveStatus || r.status) +
             "</td><td>" +
             esc(when(r.publishAt)) +
             "</td><td>" +
@@ -8865,7 +9228,12 @@ function openDevEditor(row) {
   devPendingSw = null;
   devFormFrom(row);
   $("devEditorTitle").textContent = row ? "Edit devotional" : "New devotional";
-  $("devState").textContent = row ? "Status: " + row.status : "Not saved yet";
+  $("devState").textContent = row
+    ? "Status: " + (row.effectiveStatus || row.status) +
+      (row.effectiveStatus === "scheduled" && row.publishAt
+        ? " · publishes " + when(row.publishAt)
+        : "")
+    : "Not saved yet";
   $("devPublishAt").value = row?.publishAt
     ? localEAT(row.publishAt)
     : defaultPublishAt();
@@ -8971,18 +9339,29 @@ async function devAction(kind) {
   }
   let publishAt;
   let whatsappPlanToken;
+  let sendWhatsapp;
   try {
     if (kind === "publish") {
       publishAt = isoEAT($("devPublishAt").value);
-      whatsappPlanToken = await previewWhatsappPublish(
-        "/studio/devotionals/" + encodeURIComponent(devEditingId), publishAt, "devotional",
-      );
+      sendWhatsapp = $("devWhatsapp")?.checked ?? true;
+      if (sendWhatsapp) {
+        whatsappPlanToken = await previewWhatsappPublish(
+          "/studio/devotionals/" + encodeURIComponent(devEditingId), publishAt, "devotional",
+        );
+      } else if (
+        !(await confirmChange(
+          "Publish without WhatsApp?",
+          "This devotion will appear in the app at the chosen time, but no WhatsApp group will receive it.\n\nPublication · " + when(publishAt) + " EAT",
+          "Publish",
+        ))
+      )
+        return;
     }
   } catch (e) {
     $("devErr").textContent = e.message;
     return;
   }
-  if (kind === "publish" && !whatsappPlanToken) return;
+  if (kind === "publish" && sendWhatsapp && !whatsappPlanToken) return;
   if (
     kind === "unpublish" &&
     !(await confirmChange(
@@ -9008,7 +9387,11 @@ async function devAction(kind) {
             kind,
           {
             method: "POST",
-            body: JSON.stringify(publishAt ? { publishAt, whatsappPlanToken } : {}),
+            body: JSON.stringify(
+              publishAt
+                ? { publishAt, whatsappPlanToken, whatsapp: sendWhatsapp }
+                : {},
+            ),
           },
         );
         devRow = await api(

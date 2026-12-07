@@ -156,16 +156,34 @@ function canEditDevotional(user, row) {
   return row.status === 'draft' && row.created_by === user.id;
 }
 
+// What the studio shows the team: the stored status plus the publish moment.
+// A row marked published whose publish_at is still in the future is — to the
+// team and to the truth — scheduled, not yet published.
+function effectiveStatus(row, nowMs = Date.now()) {
+  if (row.status === 'published' && row.publish_at && Date.parse(row.publish_at) > nowMs) return 'scheduled';
+  return row.status;
+}
+
 // --- Devotionals management ---
 studioRouter.get(
   '/devotionals',
   asyncHandler(async (req, res) => {
     const conditions = [];
     const params = [];
+    const nowIsoString = nowIso();
     const status = cleanText(req.query.status, 16);
-    if (['draft', 'review', 'published'].includes(status)) {
-      conditions.push('status = ?');
-      params.push(status);
+    if (status === 'scheduled') {
+      // Scheduled = published content whose publish moment is still ahead.
+      conditions.push("status = 'published' AND publish_at IS NOT NULL AND publish_at > ?");
+      params.push(nowIsoString);
+    } else if (['draft', 'review', 'published'].includes(status)) {
+      if (status === 'published') {
+        conditions.push("status = 'published' AND (publish_at IS NULL OR publish_at <= ?)");
+        params.push(nowIsoString);
+      } else {
+        conditions.push('status = ?');
+        params.push(status);
+      }
     }
     const q = cleanText(req.query.q, 100);
     if (q) {
@@ -183,7 +201,7 @@ studioRouter.get(
       [...params, limit, offset],
     );
     res.json({
-      items: rows.map((row) => ({ ...devotionalToApi(row), status: row.status })),
+      items: rows.map((row) => ({ ...devotionalToApi(row), status: row.status, effectiveStatus: effectiveStatus(row) })),
       page,
       limit,
       total: totalRows[0]?.total ?? 0,
@@ -192,12 +210,25 @@ studioRouter.get(
   }),
 );
 
+// The categories devotionals actually use — the studio's group-category
+// selector offers these (a group with a category receives only devotions of
+// that category; empty means the group receives everything).
+studioRouter.get(
+  '/devotionals/categories',
+  asyncHandler(async (_req, res) => {
+    const rows = await query(
+      `SELECT DISTINCT category FROM devotionals WHERE category <> '' ORDER BY category LIMIT 40`,
+    );
+    res.json({ items: rows.map((row) => row.category) });
+  }),
+);
+
 studioRouter.get(
   '/devotionals/:id',
   asyncHandler(async (req, res) => {
     const rows = await query('SELECT * FROM devotionals WHERE id = ?', [req.params.id]);
     if (!rows.length) throw new ApiError(404, 'That reading was not found.', 'NOT_FOUND');
-    res.json(devotionalToApi(rows[0]));
+    res.json({ ...devotionalToApi(rows[0]), status: rows[0].status, effectiveStatus: effectiveStatus(rows[0]) });
   }),
 );
 
@@ -308,18 +339,23 @@ studioRouter.post(
     if (!isIsoDateTime(req.body?.publishAt))
       throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
     const publishAt = new Date(req.body.publishAt).toISOString();
+    // WhatsApp delivery is explicit: the dashboard's checkbox decides. The
+    // plan/token dance only happens when the team chose to deliver there.
+    const sendWhatsapp = req.body?.whatsapp !== false;
     await tx(async (connection) => {
       await connection.exec(
         'UPDATE devotionals SET status = ?, publish_at = ?, reviewed_by = ?, published_by = ?, updated_at = ? WHERE id = ?',
         ['published', publishAt, req.user.id, req.user.id, nowIso(), record.id],
       );
-      const plan = await planWhatsapp('devotional', rows[0], publishAt, connection);
-      if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
-        throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
-      await queueWhatsapp(connection, 'devotional', rows[0], publishAt, plan);
+      if (sendWhatsapp) {
+        const plan = await planWhatsapp('devotional', rows[0], publishAt, connection);
+        if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
+          throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
+        await queueWhatsapp(connection, 'devotional', rows[0], publishAt, plan);
+      }
     });
-    await audit(req.user.id, 'devotional.publish', record.id, { publishAt });
-    res.json({ ok: true, status: 'published', publishAt });
+    await audit(req.user.id, 'devotional.publish', record.id, { publishAt, whatsapp: sendWhatsapp });
+    res.json({ ok: true, status: 'published', effectiveStatus: effectiveStatus({ status: 'published', publish_at: publishAt }), publishAt, whatsapp: sendWhatsapp });
   }),
 );
 
@@ -486,18 +522,21 @@ studioRouter.post(
     if (!isIsoDateTime(req.body?.publishAt))
       throw new ApiError(400, 'Provide the publication time as a date and time.', 'PUBLISH_AT_REQUIRED');
     const publishAt = new Date(req.body.publishAt).toISOString();
+    const sendWhatsapp = req.body?.whatsapp !== false;
     await tx(async (connection) => {
       await connection.exec(
         'UPDATE inspirations SET status = ?, publish_at = ?, updated_at = ? WHERE id = ?',
         ['published', publishAt, nowIso(), req.params.id],
       );
-      const plan = await planWhatsapp('inspiration', rows[0], publishAt, connection);
-      if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
-        throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
-      await queueWhatsapp(connection, 'inspiration', rows[0], publishAt, plan);
+      if (sendWhatsapp) {
+        const plan = await planWhatsapp('inspiration', rows[0], publishAt, connection);
+        if (req.body?.whatsappPlanToken != null && req.body.whatsappPlanToken !== whatsappPlanToken(plan))
+          throw new ApiError(409, 'WhatsApp recipients or times changed. Review the delivery plan again.', 'WHATSAPP_PLAN_CHANGED');
+        await queueWhatsapp(connection, 'inspiration', rows[0], publishAt, plan);
+      }
     });
-    await audit(req.user.id, 'inspiration.publish', req.params.id, { publishAt });
-    res.json({ ok: true, status: 'published', publishAt });
+    await audit(req.user.id, 'inspiration.publish', req.params.id, { publishAt, whatsapp: sendWhatsapp });
+    res.json({ ok: true, status: 'published', publishAt, whatsapp: sendWhatsapp });
   }),
 );
 
