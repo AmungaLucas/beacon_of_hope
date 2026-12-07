@@ -8484,6 +8484,10 @@ async function loadWhatsappConnection() {
   try {
     const data = await api("/studio/whatsapp/qr");
     renderWaStatus(data);
+    // While a scan is completing (QR gone, socket not yet open) the Reset
+    // button is disabled — resetting in that window destroys the fresh pair.
+    const resetBtn = $("waReset");
+    if (resetBtn) resetBtn.disabled = Boolean(data.pairing);
     if (data.linked) {
       if (waQrTimer) {
         clearInterval(waQrTimer);
@@ -8497,7 +8501,13 @@ async function loadWhatsappConnection() {
     } else if (data.qr) {
       $("waQrSlot").innerHTML =
         `<img alt="WhatsApp pairing QR" class="wa-qr-img" src="data:image/png;base64,${data.qr}">`;
-      $("waQrCaption").textContent = "WhatsApp pairing QR";
+      $("waQrCaption").textContent =
+        "WhatsApp pairing QR — after scanning, the QR disappears while WhatsApp completes the login (~20–60 s). Don't reset during that time.";
+      if (!waQrTimer) waQrTimer = setInterval(loadWhatsappConnection, 10000);
+    } else if (data.pairing) {
+      $("waQrSlot").innerHTML = '<div class="wa-qr-placeholder">⏳</div>';
+      $("waQrCaption").textContent =
+        "Scan received — completing login… don't reset, this takes ~20–60 seconds. If it still isn't linked after ~2 minutes, reset then.";
       if (!waQrTimer) waQrTimer = setInterval(loadWhatsappConnection, 10000);
     } else {
       $("waQrSlot").innerHTML = '<div class="wa-qr-placeholder">⛶</div>';

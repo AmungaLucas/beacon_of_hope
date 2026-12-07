@@ -69,6 +69,9 @@ let reconnectDelay = BACKOFF_BASE;
 let everLinked = false; // once linked this session; false again after a wipe (re-pair mode)
 let lastWaActivity = Date.now(); // any connection.update refreshes this
 const BOOT_AT = new Date().toISOString();
+let lockOwned = false;  // this process already holds bot.lock — reconnects must not re-check it
+let qrSeenAt = 0;       // last time a pairing QR was rendered (pairing in flight)
+let pairGuardUntil = 0; // while set, a dashboard reset must not wipe freshly paired creds
 
 const log = (...a) => console.log(new Date().toISOString(), '[bot]', ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -86,6 +89,9 @@ function heartbeat(extra = {}) {
       JSON.stringify({
         at: Date.now(), pid: process.pid, bootAt: BOOT_AT, linked: connected,
         connectedAt: extra.connectedAt || null, phone: extra.phone || null,
+        // true while a pairing is in flight: a QR was shown recently but the
+        // socket is not open yet (the scan may be completing right now).
+        pairing: !connected && qrSeenAt > 0 && Date.now() - qrSeenAt < 180000,
       }),
     );
   } catch (e) {
@@ -136,6 +142,14 @@ async function pollQueue() {
   // picks it up here (shared filesystem IPC — no shell needed).
   if (fs.existsSync(RESET_FLAG)) {
     try { fs.rmSync(RESET_FLAG, { force: true }); } catch {}
+    // A scan that just completed saves credentials and restarts the stream
+    // (close code 515 — normal). During that window the dashboard still shows
+    // "not linked", and a reset clicked in panic would destroy the fresh
+    // pairing — exactly the "scanned fine but couldn't log in" failure. Guard it.
+    if (Date.now() < pairGuardUntil) {
+      log('reset ignored — a scan just completed and the session is connecting; wait ~2 min, then reset again if still stuck');
+      return;
+    }
     log('reset requested from the dashboard');
     connected = false;
     everLinked = false;
@@ -228,16 +242,29 @@ function reconnect() {
 }
 
 async function startBot() {
-  if (!acquireBotLock()) { process.exit(0); } // duplicate boot — let the watchdog sort it out
+  // Only the initial boot contends for the lock. Reconnects reuse it: our own
+  // poller refreshes the lock mtime every 20 s, so re-checking here used to
+  // mistake our own lock for a rival bot and exit — leaving the dashboard QR
+  // dead for up to 5 minutes until the cron watchdog rebooted.
+  if (!lockOwned) {
+    if (!acquireBotLock()) process.exit(0); // duplicate boot — let the watchdog sort it out
+    lockOwned = true;
+  }
   const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
   const { version } = await fetchLatestBaileysVersion().catch(() => ({ version: undefined }));
   sock = makeWASocket({ auth: state, version, printQRInTerminal: false, markOnlineOnConnect: false });
 
-  sock.ev.on('creds.update', saveCreds);
+  // Credentials landing while a QR pairing is in flight = the phone just
+  // scanned successfully. Arm the reset guard for the reconnect window.
+  sock.ev.on('creds.update', () => {
+    if (qrSeenAt && !connected) pairGuardUntil = Date.now() + 150000;
+    saveCreds();
+  });
 
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     lastWaActivity = Date.now();
     if (qr) {
+      qrSeenAt = Date.now();
       try {
         await QRCode.toFile(QR_PATH, qr, { width: 480, margin: 2 });
         log('pairing QR available — scan from the dashboard WhatsApp tab (or WhatsApp → Linked devices)');
@@ -246,6 +273,8 @@ async function startBot() {
     if (connection === 'open') {
       connected = true;
       everLinked = true;
+      qrSeenAt = 0;
+      pairGuardUntil = 0;
       reconnectDelay = BACKOFF_BASE; // healthy again
       const phone = sock.user?.id?.split(':')[0] || null;
       log('✅ connected as', phone);
