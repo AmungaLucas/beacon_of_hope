@@ -158,6 +158,17 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
   updated_at TEXT NOT NULL
 );
 
+-- Unified category store (shared by the devotional editor, the WhatsApp group
+-- selector and the schedule dialog). SQLite's UNIQUE is case-sensitive, so
+-- case-insensitive duplicate checks happen in code (ensureCategory).
+CREATE TABLE IF NOT EXISTS categories (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  description TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Journey v1: mood check-ins, journal reflections, completions, grace, bible cache.
 CREATE TABLE IF NOT EXISTS mood_entries (
   user_id TEXT NOT NULL,

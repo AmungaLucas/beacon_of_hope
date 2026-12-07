@@ -60,6 +60,24 @@ export function cleanText(value, maxLength, fallback = '') {
   return trimmed.slice(0, maxLength);
 }
 
+// Register a category in the unified store if it isn't there yet. The
+// devotional editor and the WhatsApp group editor both call this on save, so
+// a new name typed anywhere appears in every selector afterwards. Matching is
+// case-insensitive (the first casing seen wins); SQLite's UNIQUE is
+// case-sensitive, so the check lives here rather than in the schema.
+export async function ensureCategory(query, exec, raw) {
+  const name = cleanText(raw, 60);
+  if (!name) return null;
+  const rows = await query('SELECT id FROM categories WHERE LOWER(name) = LOWER(?)', [name]);
+  if (rows.length) return rows[0].id;
+  const id = uuid();
+  await exec(
+    'INSERT INTO categories (id, name, description, created_at, updated_at) VALUES (?, ?, NULL, ?, ?)',
+    [id, name, nowIso(), nowIso()],
+  );
+  return id;
+}
+
 export function isIsoDateTime(value) {
   if (typeof value !== 'string' || !value.trim()) return false;
   const parsed = new Date(value);

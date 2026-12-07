@@ -977,3 +977,54 @@ test('studio summaries are role-guarded and aggregate-only for mood and journey'
     assert.deepEqual(Object.keys(row).sort(), ['count', 'date'], 'per-day rows carry no identities');
   assert.equal(journey.json.activeStreaks <= journey.json.completersTotal, true);
 });
+
+test('categories: one shared store behind the devotional editor and WhatsApp selectors', async () => {
+  await api('/studio/categories', { token: readerToken, expect: 403 });
+  // The migration seeds the store from historic usage on devotionals AND
+  // groups; 'trust' was saved on a devotional by an earlier test.
+  const list = await api('/studio/devotionals/categories', { token: editorToken });
+  assert.ok(list.json.items.includes('trust'), 'the seeded devotional category is offered');
+  assert.ok(!list.json.items.includes('gratitude'), 'the list starts without gratitude');
+
+  const created = await api('/studio/categories', {
+    method: 'POST',
+    token: editorToken,
+    body: { name: 'Grace', description: 'Unmerited favour' },
+    expect: 201,
+  });
+  const id = created.json.item.id;
+  await api('/studio/categories', { method: 'POST', token: editorToken, body: { name: 'grace ' }, expect: 409 });
+
+  // A new category typed while saving a devotional joins the shared list.
+  await api('/studio/devotionals', {
+    method: 'POST',
+    token: editorToken,
+    body: {
+      category: 'gratitude',
+      bookId: 19, chapter: 100, verseStart: 1, verseEnd: 2, minutes: 5,
+      en: { title: 'Give thanks', subtitle: '', reflection: 'Thanks.', application: 'Thank.', prayer: 'Thank You.', question: 'For what?' },
+      sw: { title: 'Mshukuru', subtitle: '', reflection: 'Shukuru.', application: 'Shukuru.', prayer: 'Asante.', question: 'Kwa nini?' },
+    },
+    expect: 201,
+  });
+  const after = await api('/studio/devotionals/categories', { token: editorToken });
+  assert.ok(after.json.items.includes('gratitude'), 'a category typed on a devotional joins the shared list');
+
+  // Rename is case-insensitive-unique and cascades to content rows.
+  await api('/studio/categories/' + id, { method: 'PUT', token: editorToken, body: { name: 'Amazing grace' } });
+  const renamed = await api('/studio/categories', { token: editorToken });
+  const row = renamed.json.items.find((c) => c.name === 'Amazing grace');
+  assert.ok(row, 'renamed category is listed');
+  await api('/studio/categories', { method: 'POST', token: editorToken, body: { name: 'amazing GRACE' }, expect: 409 });
+
+  // Delete is guarded while a category is in use; detach clears references.
+  const trustRow = renamed.json.items.find((c) => c.name === 'trust');
+  assert.ok(trustRow && trustRow.devotionalsCount >= 1, 'usage counts reflect the seeded devotional');
+  await api('/studio/categories/' + trustRow.id, { method: 'DELETE', token: editorToken, expect: 409 });
+  const detach = await api('/studio/categories/' + trustRow.id + '?detach=1', { method: 'DELETE', token: editorToken });
+  assert.equal(detach.json.ok, true);
+  assert.ok(detach.json.detached >= 1);
+  const final = await api('/studio/devotionals/categories', { token: editorToken });
+  assert.ok(!final.json.items.includes('trust'), 'deleted category disappears from the shared list');
+  await api('/studio/categories/' + id, { method: 'DELETE', token: editorToken });
+});

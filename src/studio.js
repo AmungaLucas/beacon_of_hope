@@ -17,6 +17,7 @@ import {
   clampInt,
   devotionalToApi,
   donationToApi,
+  ensureCategory,
   getTikTokVideoId,
   hashPassword,
   isIsoDateTime,
@@ -210,16 +211,127 @@ studioRouter.get(
   }),
 );
 
-// The categories devotionals actually use — the studio's group-category
-// selector offers these (a group with a category receives only devotions of
-// that category; empty means the group receives everything).
+// The categories the studio's selectors offer — the devotional editor's
+// datalist, the WhatsApp group selector and the schedule dialog all read this
+// one list. Source of truth is the categories table (seeded from historic
+// usage by the migration, extended automatically whenever content is saved
+// with a new name); the DISTINCT fallback covers stores predating the table.
 studioRouter.get(
   '/devotionals/categories',
   asyncHandler(async (_req, res) => {
-    const rows = await query(
-      `SELECT DISTINCT category FROM devotionals WHERE category <> '' ORDER BY category LIMIT 40`,
+    let rows = await query('SELECT name FROM categories ORDER BY name LIMIT 200');
+    if (!rows.length) {
+      rows = await query(
+        `SELECT DISTINCT TRIM(category) AS name FROM devotionals WHERE category <> ''
+         UNION
+         SELECT DISTINCT TRIM(category) FROM whatsapp_groups WHERE category <> ''
+         ORDER BY name LIMIT 200`,
+      );
+    }
+    res.json({ items: rows.map((row) => row.name).filter(Boolean) });
+  }),
+);
+
+// ---- Unified category management (Categories page) ----
+// Editors and administrators share this list across modules. Renames cascade
+// to every devotional and group row so the stored strings stay canonical;
+// deletes refuse to orphan content unless ?detach=1 clears the references.
+// The mobile app never calls /studio/* — it only displays the category string
+// stored on each content row — so this page cannot change its behaviour.
+studioRouter.get(
+  '/categories',
+  requireRole('editor'),
+  asyncHandler(async (_req, res) => {
+    const rows = await query(`
+      SELECT c.id, c.name, c.description, c.updated_at AS updatedAt,
+        (SELECT COUNT(*) FROM devotionals d WHERE LOWER(TRIM(d.category)) = LOWER(c.name)) AS devotionalsCount,
+        (SELECT COUNT(*) FROM whatsapp_groups g WHERE LOWER(TRIM(g.category)) = LOWER(c.name)) AS groupsCount
+      FROM categories c
+      ORDER BY c.name`);
+    res.json({ items: rows });
+  }),
+);
+
+studioRouter.post(
+  '/categories',
+  requireRole('editor'),
+  asyncHandler(async (req, res) => {
+    const name = cleanText(req.body?.name, 60);
+    if (!name) throw new ApiError(400, 'Give the category a name.', 'NAME_REQUIRED');
+    const dup = await query('SELECT id FROM categories WHERE LOWER(name) = LOWER(?)', [name]);
+    if (dup.length) throw new ApiError(409, `"${name}" is already on the list.`, 'CATEGORY_EXISTS');
+    const id = uuid();
+    const now = nowIso();
+    await exec(
+      'INSERT INTO categories (id, name, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+      [id, name, cleanText(req.body?.description, 200) || null, now, now],
     );
-    res.json({ items: rows.map((row) => row.category) });
+    res.status(201).json({
+      item: {
+        id, name,
+        description: cleanText(req.body?.description, 200) || null,
+        updatedAt: now, devotionalsCount: 0, groupsCount: 0,
+      },
+    });
+  }),
+);
+
+studioRouter.put(
+  '/categories/:id',
+  requireRole('editor'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT id, name FROM categories WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That category was not found.', 'NOT_FOUND');
+    const current = rows[0];
+    const name = req.body?.name !== undefined ? cleanText(req.body.name, 60) : current.name;
+    if (!name) throw new ApiError(400, 'Give the category a name.', 'NAME_REQUIRED');
+    if (name.toLowerCase() !== current.name.toLowerCase()) {
+      const dup = await query('SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND id <> ?', [name, req.params.id]);
+      if (dup.length) throw new ApiError(409, `"${name}" is already on the list.`, 'CATEGORY_EXISTS');
+    }
+    const description = req.body?.description !== undefined
+      ? cleanText(req.body.description, 200) || null
+      : null;
+    await exec(
+      'UPDATE categories SET name = ?, description = COALESCE(?, description), updated_at = ? WHERE id = ?',
+      [name, description, nowIso(), req.params.id],
+    );
+    // Cascade the rename so stored category strings stay canonical everywhere
+    // (matching is case-insensitive either way — this keeps the data tidy).
+    if (name !== current.name) {
+      await exec('UPDATE devotionals SET category = ?, updated_at = ? WHERE LOWER(TRIM(category)) = LOWER(?)', [name, nowIso(), current.name]);
+      await exec('UPDATE whatsapp_groups SET category = ?, updated_at = ? WHERE LOWER(TRIM(category)) = LOWER(?)', [name, nowIso(), current.name]);
+    }
+    res.json({ ok: true, name });
+  }),
+);
+
+studioRouter.delete(
+  '/categories/:id',
+  requireRole('editor'),
+  asyncHandler(async (req, res) => {
+    const rows = await query('SELECT id, name FROM categories WHERE id = ?', [req.params.id]);
+    if (!rows.length) throw new ApiError(404, 'That category was not found.', 'NOT_FOUND');
+    const { id, name } = rows[0];
+    const inUse = await query(`
+      SELECT
+        (SELECT COUNT(*) FROM devotionals WHERE LOWER(TRIM(category)) = LOWER(?)) AS devotionalsCount,
+        (SELECT COUNT(*) FROM whatsapp_groups WHERE LOWER(TRIM(category)) = LOWER(?)) AS groupsCount`,
+      [name, name]);
+    const { devotionalsCount, groupsCount } = inUse[0];
+    if (Number(devotionalsCount) + Number(groupsCount) > 0 && req.query.detach !== '1') {
+      throw new ApiError(
+        409,
+        `"${name}" is still used by ${devotionalsCount} devotional${devotionalsCount === 1 ? '' : 's'} and ${groupsCount} group${groupsCount === 1 ? '' : 's'}. Detach it first to remove.`,
+        'CATEGORY_IN_USE',
+      );
+    }
+    if (req.query.detach === '1') {
+      await exec('UPDATE devotionals SET category = ? WHERE LOWER(TRIM(category)) = LOWER(?)', ['', name]);
+      await exec('UPDATE whatsapp_groups SET category = ? WHERE LOWER(TRIM(category)) = LOWER(?)', ['', name]);
+    }
+    await exec('DELETE FROM categories WHERE id = ?', [id]);
+    res.json({ ok: true, detached: Number(devotionalsCount) + Number(groupsCount) });
   }),
 );
 
@@ -264,6 +376,9 @@ studioRouter.post(
         values.title_sw, values.subtitle_sw, values.reflection_sw, values.application_sw, values.prayer_sw, values.question_sw,
         values.status, values.publish_at, values.created_by, values.created_at, values.updated_at],
     );
+    // A new category typed in the editor joins the shared list immediately,
+    // so the WhatsApp selectors offer it without a trip to the Categories page.
+    await ensureCategory(query, exec, values.category).catch(() => {});
     res.status(201).json({ ...devotionalToApi(values), status: values.status });
   }),
 );
@@ -296,6 +411,7 @@ studioRouter.put(
         text.title_sw, text.subtitle_sw, text.reflection_sw, text.application_sw, text.prayer_sw, text.question_sw,
         status, publishAt, nowIso(), record.id],
     );
+    await ensureCategory(query, exec, category).catch(() => {});
     const updated = await query('SELECT * FROM devotionals WHERE id = ?', [record.id]);
     res.json({ ...devotionalToApi(updated[0]), status: updated[0].status });
   }),

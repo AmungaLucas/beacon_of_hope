@@ -159,6 +159,18 @@ CREATE TABLE IF NOT EXISTS whatsapp_groups (
   updated_at VARCHAR(40) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Unified category store: one shared list behind the devotional editor, the
+-- WhatsApp group selector and the schedule dialog. The utf8mb4_unicode_ci
+-- collation makes the unique key case-insensitive ("Grace" = "grace").
+CREATE TABLE IF NOT EXISTS categories (
+  id VARCHAR(64) PRIMARY KEY,
+  name VARCHAR(60) NOT NULL,
+  description VARCHAR(200) NULL,
+  created_at VARCHAR(40) NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  UNIQUE KEY uniq_categories_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Journey v1: mood check-ins, journal reflections, completions, grace, bible cache.
 -- All additive, never altering existing tables.
 CREATE TABLE IF NOT EXISTS mood_entries (

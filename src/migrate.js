@@ -41,6 +41,31 @@ export async function runMigrations(query, exec) {
   if (!new Set(groupColumns.map(({ name }) => name)).has('schedule_json')) {
     await exec(`ALTER TABLE whatsapp_groups ADD COLUMN schedule_json ${dbDialect === 'mysql' ? 'TEXT NULL' : 'TEXT NULL'}`);
   }
+  // Seed the unified category store from every category already in use — on
+  // devotionals AND whatsapp groups — so both selectors show the same list
+  // from the first boot after this migration. Case variants ("Faith"/"faith")
+  // land as separate rows; the Categories page merges them by renaming.
+  const seed = dbDialect === 'mysql'
+    ? `INSERT IGNORE INTO categories (id, name, description, created_at, updated_at)
+       SELECT UUID(), t.name, NULL, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3)
+       FROM (
+         SELECT DISTINCT TRIM(category) AS name FROM devotionals WHERE category <> ''
+         UNION
+         SELECT DISTINCT TRIM(category) FROM whatsapp_groups WHERE category <> ''
+       ) t
+       WHERE t.name <> ''
+         AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = t.name)`
+    : `INSERT INTO categories (id, name, description, created_at, updated_at)
+       SELECT lower(hex(randomblob(16))), t.name, NULL, ?, ?
+       FROM (
+         SELECT DISTINCT TRIM(category) AS name FROM devotionals WHERE category <> ''
+         UNION
+         SELECT DISTINCT TRIM(category) FROM whatsapp_groups WHERE category <> ''
+       ) t
+       WHERE t.name <> ''
+         AND NOT EXISTS (SELECT 1 FROM categories c WHERE c.name = t.name)`;
+  const stamp = new Date().toISOString();
+  await exec(seed, dbDialect === 'mysql' ? [] : [stamp, stamp]);
 }
 
 export async function listTables(query) {

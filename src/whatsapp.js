@@ -12,7 +12,7 @@ import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { exec, query } from './db.js';
 import { config } from './config.js';
-import { ApiError, asyncHandler, cleanText, nairobiDayBounds, nowIso, uuid } from './util.js';
+import { ApiError, asyncHandler, cleanText, ensureCategory, nairobiDayBounds, nowIso, uuid } from './util.js';
 import { requireRole } from './auth.js';
 import { eatParts, describeSchedule, parseSchedule, runsBetween, validateSchedule } from './schedule.js';
 
@@ -437,6 +437,9 @@ whatsappRouter.put(
       'UPDATE whatsapp_groups SET name = ?, category = ?, send_time = ?, schedule_json = ?, active = ?, updated_at = ? WHERE id = ?',
       [name, category, legacyTime, scheduleJson, active, nowIso(), req.params.id],
     );
+    // A category typed on a group joins the shared list so the devotional
+    // editor's datalist offers it too (both selectors read one store).
+    await ensureCategory(query, exec, category).catch(() => {});
     res.json({ ok: true, schedule: nextSchedule, scheduleText: describeSchedule(nextSchedule) });
   }),
 );

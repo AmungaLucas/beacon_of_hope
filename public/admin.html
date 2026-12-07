@@ -4923,6 +4923,19 @@ textarea {
       box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
     }
     .wa-btn-ghost:hover { background: #f9fcff; border-color: #cbd9ea; }
+    /* categories page: inline add form */
+    .cat-add-form { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .cat-add-form input {
+      flex: 1 1 180px;
+      padding: 0.55rem 0.8rem;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.9rem;
+      background: #f8fafd;
+    }
+    .cat-add-form input:focus { border-color: #9db4d8; background: #fff; outline: none; }
+
     .wa-btn-mini {
       font-family: inherit;
       background: #ffffff;
@@ -5969,7 +5982,8 @@ textarea {
                     <div class="grid3">
                       <div>
                         <label class="f" for="devCategory">Category</label
-                        ><input id="devCategory" placeholder="Daily walk" />
+                        ><input id="devCategory" placeholder="Daily walk" list="categoryList" />
+                        <datalist id="categoryList"></datalist>
                       </div>
                       <div>
                         <label class="f" for="devMinutes">Minutes</label
@@ -6742,6 +6756,38 @@ textarea {
                   <tbody></tbody>
                 </table>
               </div>
+            </section>
+          </div>
+          <div id="sec-categories" class="sec">
+            <div class="page-heading">
+              <div>
+                <span class="eyebrow">BEACON OF HOPE STUDIO</span>
+                <h1>Categories</h1>
+                <p class="page-sub">One shared list behind the devotional editor and the WhatsApp selectors — a group's category chooses which devotions it receives. Renaming updates every devotional and group that uses it.</p>
+              </div>
+            </div>
+            <section class="panel">
+              <form id="categoryAddForm" class="cat-add-form">
+                <input id="categoryName" placeholder="New category, e.g. Grace" maxlength="60" />
+                <input id="categoryDesc" placeholder="Optional description" maxlength="200" />
+                <button class="wa-btn-mini solid" id="categoryAddBtn" type="submit">Add category</button>
+              </form>
+              <div class="scroll">
+                <table id="categoriesTable">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Description</th>
+                      <th>Devotionals</th>
+                      <th>Groups</th>
+                      <th>Updated</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="page-sub" id="categoriesMsg"></p>
             </section>
           </div>
           <div id="sec-audit" class="sec">
@@ -8940,15 +8986,10 @@ async function waQueueDelete(id) {
 }
 async function loadWhatsappGroups() {
   try {
-    // Categories come from the devotionals the team actually writes — the
-    // group's category chooses which of them the group receives.
-    if (!window.__waCategories) {
-      try {
-        window.__waCategories = (await api("/studio/devotionals/categories")).items;
-      } catch {
-        window.__waCategories = [];
-      }
-    }
+    // Categories come from the shared store (seeded from devotionals AND
+    // groups, extended automatically whenever content is saved with a new
+    // name) — the group's category chooses which devotions it receives.
+    await refreshWaCategories(true);
     const data = await api("/studio/whatsapp/groups");
     window.__waGroups = data.items;
     // Forget picks that no longer exist on the list.
@@ -9472,6 +9513,31 @@ $("waFlushGroups").addEventListener("click", (e) => waFlush(e.currentTarget));
 $("waGroupsReload").addEventListener("click", loadWhatsappGroups);
 $("waFlushQueue").addEventListener("click", (e) => waFlush(e.currentTarget));
 $("waReset").addEventListener("click", waReset);
+$("categoryAddForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = $("categoryName").value.trim();
+  if (!name) return;
+  void catSaveCategory(
+    null,
+    { name, description: $("categoryDesc").value.trim() },
+    $("categoryAddBtn"),
+  ).then(() => {
+    $("categoryName").value = "";
+    $("categoryDesc").value = "";
+  });
+});
+$("categoriesTable").addEventListener("click", (e) => {
+  const ren = e.target?.dataset?.catrename;
+  const del = e.target?.dataset?.catdelete;
+  if (ren) {
+    const item = (window.__categories || []).find((c) => c.id === ren);
+    if (!item) return;
+    const name = window.prompt("Rename category (devotionals and groups follow)", item.name);
+    if (!name || !name.trim() || name.trim() === item.name) return;
+    void catSaveCategory(ren, { name: name.trim() }, e.target);
+  }
+  if (del) void catDeleteCategory(del, e.target);
+});
 $("waSearch").addEventListener("input", (e) => {
   window.__waSearch = e.target.value || "";
   updateWaGroupsView();
@@ -9831,6 +9897,7 @@ function buildNav() {
         ["devotions", "book", "Devotionals"],
         ["inspirations", "play", "Inspirations"],
         ["thoughts", "message", "Verse thoughts"],
+        ["categories", "leaf", "Categories"],
       ],
     ],
     [
@@ -9853,7 +9920,7 @@ function buildNav() {
   $("nav").innerHTML = groups
     .map(([label, items]) => {
       const rows = items.filter(
-        ([id]) => isAdmin() || ["devotions", "inspirations", "thoughts", "settings"].includes(id),
+        ([id]) => isAdmin() || ["devotions", "inspirations", "thoughts", "categories", "settings"].includes(id),
       );
       return rows.length
         ? '<span class="nav-heading">' +
@@ -9937,6 +10004,7 @@ async function activate(id) {
     devotions: "Devotionals",
     inspirations: "Inspirations",
     thoughts: "Verse thoughts",
+    categories: "Categories",
     people: "People & permissions",
     finances: "Giving & finances",
     ai: "AI access & plans",
@@ -9946,7 +10014,7 @@ async function activate(id) {
   };
   if (
     !names[id] ||
-    (!isAdmin() && !["devotions", "inspirations", "thoughts", "settings"].includes(id))
+    (!isAdmin() && !["devotions", "inspirations", "thoughts", "categories", "settings"].includes(id))
   )
     return;
   if (
@@ -9998,6 +10066,7 @@ async function activate(id) {
     settings: loadSettings,
     audit: loadAudit,
     thoughts: loadThoughts,
+    categories: loadCategories,
   };
   await loaders[id]();
 }
@@ -10400,6 +10469,7 @@ async function devSave() {
       $("devState").textContent = "Saved just now · " + (row.status || "draft");
       UI.toast("Your devotional has been saved.", "success");
       await loadDevotions();
+      void refreshWaCategories(true).catch(() => {});
     } catch (e) {
       if (e.message !== "auth") $("devErr").textContent = e.message;
     }
@@ -11057,6 +11127,123 @@ async function revokeAi(email) {
   } catch (e) {
     if (e.message !== "auth") message("aiMsg", e.message, true);
   }
+}
+/* ====== categories: one shared list for devotionals + WhatsApp groups ======
+   The devotional editor's datalist, the WhatsApp group selector and the
+   schedule dialog all read window.__waCategories — the same
+   /studio/devotionals/categories feed the server fills from the categories
+   table. The Categories page manages that store directly. */
+function renderCategoryDatalist() {
+  const dl = $("categoryList");
+  if (dl)
+    dl.innerHTML = (window.__waCategories || [])
+      .map((c) => '<option value="' + esc(c) + '"></option>')
+      .join("");
+}
+async function refreshWaCategories(force = false) {
+  if (!force && window.__waCategories) {
+    renderCategoryDatalist();
+    return;
+  }
+  try {
+    window.__waCategories = (await api("/studio/devotionals/categories")).items;
+  } catch {
+    /* keep whatever list we had; retried on the next load */
+  }
+  renderCategoryDatalist();
+}
+async function loadCategories() {
+  await refreshWaCategories(true);
+  try {
+    const data = await api("/studio/categories");
+    window.__categories = data.items;
+    $("categoriesMsg").textContent = "";
+    const rows = data.items.map(
+      (c) =>
+        '<tr><td><strong>' + esc(c.name) + "</strong></td><td>" +
+        esc(c.description || "—") + "</td><td>" + c.devotionalsCount +
+        "</td><td>" + c.groupsCount + "</td><td>" + when(c.updatedAt) +
+        '</td><td><div class="wa-row-btns">' +
+        '<button class="wa-btn-mini solid" data-catrename="' + esc(c.id) +
+        '" type="button">Rename</button>' +
+        '<button class="wa-btn-mini" data-catdelete="' + esc(c.id) +
+        '" type="button">Delete</button>' +
+        "</div></td></tr>",
+    );
+    document.querySelector("#categoriesTable tbody").innerHTML =
+      rows.join("") ||
+      '<tr><td colspan="6">No categories yet — add the first one above, or simply type a new name while saving a devotional.</td></tr>';
+  } catch (e) {
+    if (e.message !== "auth") $("categoriesMsg").textContent = "⚠ " + e.message;
+  }
+}
+async function catSaveCategory(id, payload, busyBtn) {
+  await withBusy(busyBtn, "Saving…", async () => {
+    try {
+      await api(
+        id ? "/studio/categories/" + encodeURIComponent(id) : "/studio/categories",
+        { method: id ? "PUT" : "POST", body: JSON.stringify(payload) },
+      );
+      UI.toast(
+        id
+          ? "Category renamed — devotionals and groups were updated to match."
+          : "Category added — every selector offers it now.",
+        "success",
+      );
+      $("categoriesMsg").textContent = "";
+      await loadCategories();
+      updateWaGroupsView();
+    } catch (e) {
+      if (e.message !== "auth") $("categoriesMsg").textContent = "⚠ " + e.message;
+    }
+  });
+}
+async function catDeleteCategory(id, btn) {
+  const item = (window.__categories || []).find((c) => c.id === id);
+  if (!item) return;
+  if (
+    !(await confirmChange(
+      'Delete "' + item.name + '"?',
+      "Categories still in use must be detached first — you will be asked before anything is detached.",
+      "Delete category",
+    ))
+  )
+    return;
+  await withBusy(btn, "Deleting…", async () => {
+    try {
+      await api("/studio/categories/" + encodeURIComponent(id), { method: "DELETE" });
+      UI.toast("Category deleted.", "success");
+      await loadCategories();
+      updateWaGroupsView();
+    } catch (e) {
+      if (e.message === "auth") return;
+      if (/is still used by/.test(e.message)) {
+        if (
+          await confirmChange(
+            'Detach "' + item.name + '" and delete?',
+            e.message +
+              " Detaching removes the category from those items — they will then receive devotions of every category until you pick a new one.",
+            "Detach and delete",
+          )
+        ) {
+          await withBusy(btn, "Detaching…", async () => {
+            try {
+              await api("/studio/categories/" + encodeURIComponent(id) + "?detach=1", {
+                method: "DELETE",
+              });
+              UI.toast("Category detached and deleted.", "success");
+              await loadCategories();
+              updateWaGroupsView();
+            } catch (err) {
+              if (err.message !== "auth") $("categoriesMsg").textContent = "⚠ " + err.message;
+            }
+          });
+        }
+      } else {
+        $("categoriesMsg").textContent = "⚠ " + e.message;
+      }
+    }
+  });
 }
 async function waReset() {
   if (
