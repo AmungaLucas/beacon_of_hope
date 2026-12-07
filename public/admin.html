@@ -6483,6 +6483,7 @@ textarea {
                 role="tab"
                 aria-selected="true"
                 type="button"
+                title="All groups the bot knows (active and paused)"
               >
                 Groups <span class="wa-count" id="waCountGroups"></span>
               </button>
@@ -6492,6 +6493,7 @@ textarea {
                 role="tab"
                 aria-selected="false"
                 type="button"
+                title="Deliveries waiting, scheduled or retrying — sent ones stay in the table below"
               >
                 Queue <span class="wa-count" id="waCountQueue"></span>
               </button>
@@ -8629,8 +8631,8 @@ function updateWaGroupsView() {
         <td><div class="wa-g-name">${esc(g.name || g.jid)}</div><div class="wa-g-jid">${esc(g.jid)}</div></td>
         <td><select class="wa-cat-select" data-wacat="${g.id}" aria-label="Devotional category for ${esc(g.name || g.jid)}">${waCategoryOptions(g.category)}</select></td>
         <td><button class="wa-schedule-pill${g.schedule ? "" : " empty"}" type="button" data-waschedule="${g.id}" title="${esc(g.scheduleText || "Instant — delivers when you publish")}">${waPillInner(g.schedule)}</button></td>
-        <td><label class="wa-switch"><input type="checkbox" aria-label="Active group delivery" data-waactive="${g.id}" ${g.active ? "checked" : ""}><span class="wa-track"></span></label></td>
-        <td><div class="wa-row-btns"><button class="wa-btn-mini solid" data-wasave="${g.id}" type="button">Save</button><button class="wa-btn-mini" data-watest="${g.id}" type="button">Test</button></div></td>
+        <td><label class="wa-switch"><input type="checkbox" aria-label="Active group delivery — saves instantly" title="Pauses or resumes deliveries immediately (saved instantly, no Save click needed)" data-waactive="${g.id}" ${g.active ? "checked" : ""}><span class="wa-track"></span></label></td>
+        <td><div class="wa-row-btns"><button class="wa-btn-mini solid" data-wasave="${g.id}" type="button" title="Saves the category selected in this row">Save</button><button class="wa-btn-mini" data-watest="${g.id}" type="button" title="Queues a test message to this group (delivers once the phone is linked)">Test</button></div></td>
       </tr>`,
       )
       .join("") ||
@@ -9018,6 +9020,40 @@ async function saveWhatsappGroup(id) {
     },
   );
 }
+/* The Active switch saves instantly — no Save click needed. Save exists for
+   the category dropdown (and any schedule change made via the pill). */
+async function waToggleActive(id, checked) {
+  const group = (window.__waGroups || []).find((g) => g.id === id);
+  const box = document.querySelector(`[data-waactive="${id}"]`);
+  if (!group || !box) return;
+  box.disabled = true;
+  try {
+    const r = await api("/studio/whatsapp/groups/" + id, {
+      method: "PUT",
+      body: JSON.stringify({
+        name: group.name,
+        category: group.category,
+        schedule: group.schedule || null,
+        active: checked,
+      }),
+    });
+    group.active = checked;
+    group.scheduleText = r.scheduleText || group.scheduleText;
+    UI.toast(
+      checked
+        ? "Group activated — it receives publishes and scheduled runs again."
+        : "Group paused — no deliveries until you activate it.",
+      "success",
+    );
+    updateWaSummary();
+  } catch (e) {
+    box.checked = !checked; // revert the switch on failure
+    if (e.message !== "auth")
+      $("waGroupsMsg").textContent = "⚠ Could not save — " + e.message;
+  } finally {
+    box.disabled = false;
+  }
+}
 async function loadWhatsapp() {
   try {
     const [data] = await Promise.all([
@@ -9034,8 +9070,9 @@ async function loadWhatsapp() {
     const dot = $("waQueueDot");
     if (dot) dot.classList.toggle("ok", Boolean(connected));
     if (dot) dot.classList.toggle("offline", !connected);
+    const pending = data.items.filter((r) => r.status === "queued").length;
     const count = $("waCountQueue");
-    if (count) count.textContent = data.items.length || "";
+    if (count) count.textContent = String(pending);
     renderWhatsappQueue(data.items);
   } catch (e) {
     if (e.message !== "auth") $("waMsg").textContent = "⚠ " + e.message;
@@ -9449,6 +9486,10 @@ $("waTabGroups").addEventListener("click", () => waTabShow("groups"));
 $("waTabQueue").addEventListener("click", () => waTabShow("queue"));
 $("waTabPair").addEventListener("click", () => waTabShow("pair"));
 $("waGroupsTable").addEventListener("change", (e) => {
+  if (e.target?.dataset?.waactive !== undefined) {
+    waToggleActive(e.target.dataset.waactive, e.target.checked);
+    return;
+  }
   const pick = e.target?.dataset?.wapick;
   if (pick === undefined) return;
   window.__waPick ??= new Set();

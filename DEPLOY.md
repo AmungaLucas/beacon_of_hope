@@ -1,13 +1,13 @@
 # Deployment runbook — beacon.jobready.co.ke
 
-This is the concrete runbook for this server (DirectAdmin, tela-host).
+This is the concrete runbook for this server (cPanel panel — tela-host is the reseller brand; the box runs cPanel with Passenger 6.2.1, no DirectAdmin).
 Application root: `dev_applications/beacon_of_hope` · Startup file: `app.js`
 Node.js 24.6.0 · URL: `https://beacon.jobready.co.ke` · MySQL on localhost:3306.
 
 > The domain `beacon.jobready.co.ke` currently has **no DNS record**. Create the
-> A record (or CNAME to `jobready.co.ke` / the server IP) in DirectAdmin →
+> A record (or CNAME to `jobready.co.ke` / the server IP) in cPanel → Domains → DNS Zones →
 > DNS before the mobile app can connect. HTTPS needs a certificate for that
-> subdomain (DirectAdmin → SSL Certificates → Let's Encrypt, include www if used).
+> subdomain (cPanel → SSL/TLS Status → Run AutoSSL, or Let's Encrypt via the SSL/TLS module).
 
 ## 1. Put the code in place
 
@@ -92,7 +92,7 @@ and elevate the account in the database:
 UPDATE users SET role='admin' WHERE email='you@example.co.ke';
 ```
 
-(phpMyAdmin in DirectAdmin can run this.)
+((phpMyAdmin in cPanel can run this).)
 
 ## 5. Point the mobile app at the new domain
 
