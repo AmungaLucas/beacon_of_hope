@@ -74,6 +74,14 @@ export async function createApp() {
     res.sendFile(fileURLToPath(new URL('../public/admin.html', import.meta.url)));
   });
 
+  // The full Console — a zero-build single-page dashboard over every module
+  // this API serves. Same staff-session model as /admin; the two stay live in
+  // parallel so the team can migrate gradually.
+  app.get(['/console', '/console/', '/console.html'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(fileURLToPath(new URL('../public/console.html', import.meta.url)));
+  });
+
   // Live WhatsApp bot pairing QR. The bot rewrites ~/whatsapp-bot/qr.png until
   // it is linked, so this always serves the freshest code (a WhatsApp QR only
   // stays scannable for a short window). 404s cleanly once paired.
